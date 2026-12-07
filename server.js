@@ -3016,10 +3016,17 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
       webSocket.isAlive = true;
     });
 
+    // Include voice state of existing peers so late joiners can sync immediately
+    const peersWithState = Array.from(room, ([id, peer]) => ({
+      id,
+      name: peer.displayName,
+      voiceState: peer.voiceState || { microphoneMuted: false, soundMuted: false, sharing: false, camera: false },
+    }));
+
     webSocket.send(JSON.stringify({
       type: "welcome",
       clientId,
-      peers: Array.from(room, ([id, peer]) => ({ id, name: peer.displayName })),
+      peers: peersWithState,
     }));
 
     for (const peer of room.values()) {

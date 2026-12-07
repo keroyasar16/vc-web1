@@ -5542,7 +5542,9 @@ function connectToRoom() {
       clientId = message.clientId;
       for (const peer of message.peers) {
         participantNames.set(peer.id, peer.name);
-        participantStates.set(peer.id, participantStates.get(peer.id) || { microphoneMuted: false, soundMuted: false, sharing: false, camera: false });
+        // Use voiceState from server if available (for late joiners to sync existing peers' state)
+        const voiceState = peer.voiceState || { microphoneMuted: false, soundMuted: false, sharing: false, camera: false };
+        participantStates.set(peer.id, voiceState);
         createPeerConnection(peer.id, peer.name, false);
       }
       updateParticipantCount();
@@ -5590,6 +5592,11 @@ function connectToRoom() {
     }
   });
   const activeSocket = socket;
+  // Reconnection state
+  let reconnectAttempts = 0;
+  const MAX_RECONNECT_ATTEMPTS = 10;
+  const BASE_RECONNECT_DELAY = 1000; // 1 second base
+
   socket.addEventListener("close", (event) => {
     if (socket !== activeSocket) return;
     socket = undefined;
@@ -5601,12 +5608,34 @@ function connectToRoom() {
     }
     if (!reconnecting) {
       reconnecting = true;
-      showRoomError("Sunucu bağlantısı koptu. Oda tekrar yükleniyor…");
-      window.setTimeout(() => {
-        if (voiceActive) connectToRoom();
-      }, 2000);
+      reconnectAttempts = 0;
+      attemptReconnect();
     }
   });
+
+  async function attemptReconnect() {
+    if (!voiceActive) return;
+    if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+      showRoomError("Bağlantı kurulamadı. Lütfen tekrar deneyin.");
+      reconnecting = false;
+      return;
+    }
+
+    // Exponential backoff with jitter: 1s, 2s, 4s, 8s, 16s... + random jitter
+    const delay = Math.min(
+      BASE_RECONNECT_DELAY * Math.pow(2, reconnectAttempts) + Math.random() * 1000,
+      30000 // Max 30 seconds
+    );
+
+    showRoomError(`Sunucu bağlantısı koptu. Yeniden bağlanıyor... (${reconnectAttempts + 1}/${MAX_RECONNECT_ATTEMPTS})`);
+
+    await new Promise(resolve => setTimeout(resolve, delay));
+
+    if (!voiceActive) return;
+
+    reconnectAttempts++;
+    connectToRoom();
+  }
   socket.addEventListener("error", () => {
     showRoomError("Sunucuya bağlanılamadı. Sunucunun çalıştığını kontrol et.");
   });
@@ -5953,6 +5982,7 @@ function refreshStreamButtons() {
     if (!controls) continue;
     const isFullscreen = fullscreenCard === card;
     const isCinema = card.classList.contains("is-cinema");
+    const hasCamera = controls.dataset.hasCamera === "true";
     const fullscreenButton = controls.querySelector('[data-stream-action="fullscreen"]');
     fullscreenButton.innerHTML = isFullscreen ? STREAM_ICONS.fullscreenExit : STREAM_ICONS.fullscreen;
     setStreamLabel(fullscreenButton, isFullscreen ? "Tam ekrandan çık" : "Tam ekran");
@@ -5961,6 +5991,16 @@ function refreshStreamButtons() {
     cinemaButton.innerHTML = isCinema ? STREAM_ICONS.cinemaExit : STREAM_ICONS.cinema;
     setStreamLabel(cinemaButton, isCinema ? "Sinema modundan çık" : "Sinema modu");
     cinemaButton.setAttribute("aria-pressed", String(isCinema));
+    // Hide cinema button for camera-only (not needed for small camera feeds)
+    cinemaButton.hidden = hasCamera;
+    // For camera-only, leave button should say "Kamerayı kapat" for self
+    const leaveButton = controls.querySelector('[data-stream-action="leave"]');
+    if (leaveButton && hasCamera) {
+      const isSelf = card.dataset.participant === "self";
+      leaveButton.innerHTML = isSelf
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12.5" height="12" rx="2.5"></rect><path d="M15.5 10.5 21 7.5v9l-5.5-3"></path></svg>'
+        : STREAM_ICONS.leave;
+    }
   }
 }
 
@@ -5973,10 +6013,12 @@ function updateStreamVolumeUi(controls, level) {
   setStreamLabel(muteButton, level === 0 ? "Yayının sesini aç" : "Yayının sesini kapat");
 }
 
-function createStreamControls(card) {
+function createStreamControls(card, hasCamera = false) {
   const controls = document.createElement("div");
   controls.className = "stream-controls";
   controls.hidden = true;
+  controls.dataset.hasCamera = hasCamera ? "true" : "false";
+
   const volumeGroup = document.createElement("div");
   volumeGroup.className = "stream-volume-group";
   const muteButton = streamButton("mute", "Yayının sesini kapat");
@@ -5988,13 +6030,18 @@ function createStreamControls(card) {
   slider.step = "5";
   slider.setAttribute("aria-label", "Yayın ses seviyesi");
   volumeGroup.append(muteButton, slider);
+
   const spacer = document.createElement("span");
   spacer.className = "stream-controls-spacer";
+
   const cinemaButton = streamButton("cinema", "Sinema modu");
   const fullscreenButton = streamButton("fullscreen", "Tam ekran");
-  const leaveButton = streamButton("leave", "Yayından çık");
+  const leaveButton = streamButton("leave", hasCamera ? "Kamerayı kapat" : "Yayından çık");
   leaveButton.classList.add("is-danger");
-  leaveButton.innerHTML = STREAM_ICONS.leave;
+  leaveButton.innerHTML = hasCamera
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12.5" height="12" rx="2.5"></rect><path d="M15.5 10.5 21 7.5v9l-5.5-3"></path></svg>'
+    : STREAM_ICONS.leave;
+
   controls.append(volumeGroup, spacer, cinemaButton, fullscreenButton, leaveButton);
 
   const participantId = () => card.dataset.participant;
@@ -6020,7 +6067,11 @@ function createStreamControls(card) {
   leaveButton.addEventListener("click", () => {
     const id = participantId();
     if (id === "self") {
-      stopScreenShare();
+      if (hasCamera) {
+        cameraButton.click();
+      } else {
+        stopScreenShare();
+      }
       return;
     }
     hiddenStreams.add(id);
@@ -6038,22 +6089,31 @@ function createStreamControls(card) {
   card.addEventListener("pointerdown", reveal);
   card.addEventListener("dblclick", (event) => {
     if (event.target.closest(".stream-controls, .participant-name, .stream-watch-button")) return;
-    if (card.classList.contains("is-sharing")) toggleStreamFullscreen(card);
+    if (card.classList.contains("is-sharing") || hasCamera) toggleStreamFullscreen(card);
   });
   return controls;
 }
 
-function syncStreamControls(card, id, { watching, hidden }) {
+function syncStreamControls(card, id, { watching, hidden, hasCamera }) {
   let controls = card.querySelector(".stream-controls");
-  if (!controls) {
-    controls = createStreamControls(card);
+  const currentHasCamera = controls?.dataset.hasCamera === "true";
+  // Recreate controls if hasCamera changes
+  if (!controls || currentHasCamera !== hasCamera) {
+    controls?.remove();
+    controls = createStreamControls(card, hasCamera);
     card.append(controls);
   }
   controls.hidden = !watching;
+  controls.dataset.hasCamera = hasCamera ? "true" : "false";
   const isSelf = id === "self";
-  controls.querySelector(".stream-volume-group").hidden = isSelf;
-  setStreamLabel(controls.querySelector('[data-stream-action="leave"]'), isSelf ? "Paylaşımı bitir" : "Yayından çık");
-  if (!isSelf) updateStreamVolumeUi(controls, memberVolumes.get(id) ?? getMemberVolume(id));
+  const volumeGroup = controls.querySelector(".stream-volume-group");
+  if (volumeGroup) volumeGroup.hidden = isSelf || hasCamera; // Hide volume for camera-only
+  const leaveButton = controls.querySelector('[data-stream-action="leave"]');
+  if (leaveButton) {
+    setStreamLabel(leaveButton, isSelf ? (hasCamera ? "Kamerayı kapat" : "Paylaşımı bitir") : "Yayından çık");
+    leaveButton.innerHTML = hasCamera ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12.5" height="12" rx="2.5"></rect><path d="M15.5 10.5 21 7.5v9l-5.5-3"></path></svg>' : STREAM_ICONS.leave;
+  }
+  if (!isSelf && !hasCamera) updateStreamVolumeUi(controls, memberVolumes.get(id) ?? getMemberVolume(id));
 
   let watchButton = card.querySelector(".stream-watch-button");
   if (hidden && !watchButton) {
@@ -6144,9 +6204,12 @@ function renderParticipant(id, name, stream) {
     if (!track.muted) video.play().catch((error) => console.debug("VC uzak video oynatılamadı:", error));
   }
 
+  const hasCameraVideo = Boolean(cameraVideoTrack);
+  const isWatching = Boolean(screenVideoTrack) || hasCameraVideo;
   syncStreamControls(card, id, {
-    watching: Boolean(screenVideoTrack),
+    watching: isWatching,
     hidden: state.sharing && hiddenStreams.has(id),
+    hasCamera: hasCameraVideo,
   });
 
   if (id !== "self" && stream?.getAudioTracks().length) {
