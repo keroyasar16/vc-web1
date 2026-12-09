@@ -4,6 +4,12 @@ const chatView = document.querySelector("#chat-view");
 const chatMessages = document.querySelector("#chat-messages");
 const chatForm = document.querySelector("#chat-form");
 const chatInput = document.querySelector("#chat-input");
+const chatAttachButton = document.querySelector("#chat-attach-button");
+const chatFileInput = document.querySelector("#chat-file-input");
+const chatAttachmentsPreview = document.querySelector("#chat-attachments-preview");
+const dmAttachButton = document.querySelector("#dm-attach-button");
+const dmFileInput = document.querySelector("#dm-file-input");
+const dmAttachmentsPreview = document.querySelector("#dm-attachments-preview");
 const workspaceLayout = document.querySelector(".discord-app-layout");
 const serverMembersPanel = document.querySelector("#server-members");
 const sidebarResizeHandle = document.querySelector("#sidebar-resize-handle");
@@ -1097,6 +1103,15 @@ function appendDirectMessage(message) {
   text.classList.add("vc-message-text");
   metadata.append(author, timestamp);
   content.append(metadata, text);
+  // Render attachments
+  if (Array.isArray(message.attachments) && message.attachments.length > 0) {
+    const attachmentsContainer = document.createElement("div");
+    attachmentsContainer.className = "chat-message-attachments";
+    for (const attachment of message.attachments) {
+      attachmentsContainer.append(renderChatAttachment(attachment));
+    }
+    content.append(attachmentsContainer);
+  }
   article.append(avatar, content);
   attachMessageActions(article, message, "dm");
   if (message.editedAt) { const edited = document.createElement("small"); edited.className = "vc-edited-indicator"; edited.textContent = "(düzenlendi)"; metadata.append(edited); }
@@ -1104,18 +1119,6 @@ function appendDirectMessage(message) {
   messagePinnedBar("dm");
   dmMessages.scrollTop = dmMessages.scrollHeight;
 }
-
-dmForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const text = dmInput.value.trim();
-  if (!text) return;
-  if (directMessageSocket?.readyState !== WebSocket.OPEN || dmInput.disabled) {
-    showToast("Özel mesaj bağlantısı hazır değil.");
-    return;
-  }
-  directMessageSocket.send(JSON.stringify({ type: "dm-message", text }));
-  dmInput.value = "";
-});
 
 function connectPresence() {
   if (!accountUser || !authToken || (presenceSocket &&
@@ -5253,12 +5256,90 @@ function appendChatMessage(message) {
   text.classList.add("vc-message-text");
   metadata.append(author, timestamp);
   content.append(metadata, text);
+  // Render attachments
+  if (Array.isArray(message.attachments) && message.attachments.length > 0) {
+    const attachmentsContainer = document.createElement("div");
+    attachmentsContainer.className = "chat-message-attachments";
+    for (const attachment of message.attachments) {
+      attachmentsContainer.append(renderChatAttachment(attachment));
+    }
+    content.append(attachmentsContainer);
+  }
   article.append(avatar, content);
   attachMessageActions(article, message, "chat");
   if (message.editedAt) { const edited = document.createElement("small"); edited.className = "vc-edited-indicator"; edited.textContent = "(düzenlendi)"; metadata.append(edited); }
   chatMessages.append(article);
   messagePinnedBar("chat");
   chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function renderChatAttachment(attachment) {
+  const item = document.createElement("div");
+  item.className = "chat-attachment";
+  const isImage = attachment.type.startsWith("image/");
+  const isVideo = attachment.type.startsWith("video/");
+  const isAudio = attachment.type.startsWith("audio/");
+  const isPdf = attachment.type === "application/pdf";
+  if (isImage) {
+    const img = document.createElement("img");
+    img.src = attachment.url;
+    img.alt = attachment.name;
+    img.loading = "lazy";
+    img.addEventListener("click", () => openImageFullscreen(attachment.url, attachment.name));
+    item.append(img);
+  } else if (isVideo) {
+    const video = document.createElement("video");
+    video.src = attachment.url;
+    video.controls = true;
+    video.preload = "metadata";
+    item.append(video);
+  } else if (isAudio) {
+    const audio = document.createElement("audio");
+    audio.src = attachment.url;
+    audio.controls = true;
+    audio.preload = "metadata";
+    item.append(audio);
+  } else {
+    const link = document.createElement("a");
+    link.href = attachment.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.className = `chat-attachment-file${isPdf ? " is-pdf" : ""}`;
+    const icon = document.createElement("span");
+    icon.className = "chat-attachment-file-icon";
+    icon.textContent = getAttachmentIcon(attachment.type);
+    const info = document.createElement("div");
+    info.className = "chat-attachment-file-info";
+    const name = document.createElement("span");
+    name.className = "chat-attachment-file-name";
+    name.textContent = attachment.name;
+    const size = document.createElement("span");
+    size.className = "chat-attachment-file-size";
+    size.textContent = formatFileSize(attachment.size);
+    info.append(name, size);
+    link.append(icon, info);
+    item.append(link);
+  }
+  return item;
+}
+
+function openImageFullscreen(src, alt) {
+  const overlay = document.createElement("div");
+  overlay.className = "image-fullscreen-overlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", `${alt} - Tam ekran görüntüle`);
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = alt;
+  overlay.append(img);
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.remove(); });
+  document.addEventListener("keydown", function escHandler(e) {
+    if (e.key === "Escape") {
+      overlay.remove();
+      document.removeEventListener("keydown", escHandler);
+    }
+  });
+  document.body.append(overlay);
 }
 
 function appendChatMessageText(element, value) {
@@ -5297,10 +5378,107 @@ function appendChatMessageText(element, value) {
   linkifyMessageText(element);
 }
 
+// Chat attachments handling
+let pendingChatAttachments = [];
+
+function updateChatAttachmentsPreview() {
+  chatAttachmentsPreview.replaceChildren();
+  if (pendingChatAttachments.length === 0) {
+    chatAttachmentsPreview.hidden = true;
+    chatAttachButton.disabled = !chatReady;
+    return;
+  }
+  chatAttachmentsPreview.hidden = false;
+  for (const attachment of pendingChatAttachments) {
+    const item = document.createElement("div");
+    item.className = "chat-attachment-item";
+    const icon = document.createElement("span");
+    icon.className = "chat-attachment-icon";
+    icon.textContent = getAttachmentIcon(attachment.type);
+    const info = document.createElement("div");
+    info.className = "chat-attachment-info";
+    const name = document.createElement("span");
+    name.className = "chat-attachment-name";
+    name.textContent = attachment.name;
+    const size = document.createElement("span");
+    size.className = "chat-attachment-size";
+    size.textContent = formatFileSize(attachment.size);
+    info.append(name, size);
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "chat-attachment-remove";
+    removeBtn.setAttribute("aria-label", `${attachment.name} ekini kaldır`);
+    removeBtn.textContent = "×";
+    removeBtn.addEventListener("click", () => {
+      pendingChatAttachments = pendingChatAttachments.filter((a) => a !== attachment);
+      updateChatAttachmentsPreview();
+    });
+    item.append(icon, info, removeBtn);
+    chatAttachmentsPreview.append(item);
+  }
+  chatAttachButton.disabled = !chatReady;
+}
+
+function getAttachmentIcon(mimeType) {
+  if (mimeType.startsWith("image/")) return "🖼";
+  if (mimeType.startsWith("video/")) return "🎬";
+  if (mimeType.startsWith("audio/")) return "🎵";
+  if (mimeType === "application/pdf") return "📄";
+  if (mimeType.startsWith("text/")) return "📝";
+  if (mimeType.includes("zip")) return "📦";
+  if (mimeType === "application/json") return "📋";
+  return "📎";
+}
+
+function formatFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+chatAttachButton.addEventListener("click", () => {
+  if (!chatReady) return;
+  chatFileInput.click();
+});
+
+chatFileInput.addEventListener("change", async () => {
+  const file = chatFileInput.files?.[0];
+  chatFileInput.value = "";
+  if (!file) return;
+  if (pendingChatAttachments.length >= 5) {
+    showToast("En fazla 5 dosya ekleyebilirsin.");
+    return;
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    showToast("Dosya boyutu 25 MB'ı aşıyor.");
+    return;
+  }
+  chatAttachButton.disabled = true;
+  chatAttachButton.textContent = "Yükleniyor...";
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await fetch("/api/chat/upload", {
+      method: "POST",
+      body: formData,
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Yükleme başarısız");
+    pendingChatAttachments.push(result.file);
+    updateChatAttachmentsPreview();
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    chatAttachButton.disabled = !chatReady;
+    chatAttachButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>';
+  }
+});
+
 chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const text = chatInput.value.trim();
-  if (!text) return;
+  if (!text && pendingChatAttachments.length === 0) return;
   if (!chatReady || chatSocket?.readyState !== WebSocket.OPEN) {
     showToast("Sohbet bağlantısı hazır değil. Bağlantı kurulunca tekrar dene.");
     return;
@@ -5309,9 +5487,105 @@ chatForm.addEventListener("submit", async (event) => {
     if (!await vcConfirm("Bu kanaldaki TÜM mesajlar kalıcı olarak silinecek. Bu işlem geri alınamaz.", { title: "Tüm mesajlar silinsin mi?", confirmText: "Hepsini sil", tone: "danger" })) return;
     chatSocket.send(JSON.stringify({ type: "chat-clear" }));
   } else {
-    chatSocket.send(JSON.stringify({ type: "chat-message", text }));
+    chatSocket.send(JSON.stringify({ type: "chat-message", text, attachments: pendingChatAttachments }));
   }
   chatInput.value = "";
+  pendingChatAttachments = [];
+  updateChatAttachmentsPreview();
+});
+
+// DM attachments handling
+let pendingDmAttachments = [];
+
+function updateDmAttachmentsPreview() {
+  dmAttachmentsPreview.replaceChildren();
+  if (pendingDmAttachments.length === 0) {
+    dmAttachmentsPreview.hidden = true;
+    dmAttachButton.disabled = !directMessageSocket?.readyState === WebSocket.OPEN;
+    return;
+  }
+  dmAttachmentsPreview.hidden = false;
+  for (const attachment of pendingDmAttachments) {
+    const item = document.createElement("div");
+    item.className = "chat-attachment-item";
+    const icon = document.createElement("span");
+    icon.className = "chat-attachment-icon";
+    icon.textContent = getAttachmentIcon(attachment.type);
+    const info = document.createElement("div");
+    info.className = "chat-attachment-info";
+    const name = document.createElement("span");
+    name.className = "chat-attachment-name";
+    name.textContent = attachment.name;
+    const size = document.createElement("span");
+    size.className = "chat-attachment-size";
+    size.textContent = formatFileSize(attachment.size);
+    info.append(name, size);
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "chat-attachment-remove";
+    removeBtn.setAttribute("aria-label", `${attachment.name} ekini kaldır`);
+    removeBtn.textContent = "×";
+    removeBtn.addEventListener("click", () => {
+      pendingDmAttachments = pendingDmAttachments.filter((a) => a !== attachment);
+      updateDmAttachmentsPreview();
+    });
+    item.append(icon, info, removeBtn);
+    dmAttachmentsPreview.append(item);
+  }
+  dmAttachButton.disabled = !(directMessageSocket?.readyState === WebSocket.OPEN);
+}
+
+dmAttachButton.addEventListener("click", () => {
+  if (!(directMessageSocket?.readyState === WebSocket.OPEN)) return;
+  dmFileInput.click();
+});
+
+dmFileInput.addEventListener("change", async () => {
+  const file = dmFileInput.files?.[0];
+  dmFileInput.value = "";
+  if (!file) return;
+  if (pendingDmAttachments.length >= 5) {
+    showToast("En fazla 5 dosya ekleyebilirsin.");
+    return;
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    showToast("Dosya boyutu 25 MB'ı aşıyor.");
+    return;
+  }
+  dmAttachButton.disabled = true;
+  dmAttachButton.textContent = "Yükleniyor...";
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await fetch("/api/chat/upload", {
+      method: "POST",
+      body: formData,
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Yükleme başarısız");
+    pendingDmAttachments.push(result.file);
+    updateDmAttachmentsPreview();
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    dmAttachButton.disabled = !(directMessageSocket?.readyState === WebSocket.OPEN);
+    dmAttachButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>';
+  }
+});
+
+dmForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = dmInput.value.trim();
+  if (!text && pendingDmAttachments.length === 0) return;
+  if (!directMessageSocket || directMessageSocket.readyState !== WebSocket.OPEN) {
+    showToast("DM bağlantısı hazır değil.");
+    return;
+  }
+  directMessageSocket.send(JSON.stringify({ type: "dm-message", text, attachments: pendingDmAttachments }));
+  dmInput.value = "";
+  pendingDmAttachments = [];
+  updateDmAttachmentsPreview();
 });
 
 function showInviteCodeDialog(inviteCode, serverName) {

@@ -254,7 +254,14 @@
               <div id="dm-messages" class="dm-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
               <form id="dm-form" class="chat-form dm-form">
                 <label class="sr-only" for="dm-input">Özel mesaj yaz</label>
-                <input id="dm-input" name="message" type="text" maxlength="2000" autocomplete="off" placeholder="Mesajını yaz..." required disabled>
+                <div class="chat-input-wrapper">
+                  <button id="dm-attach-button" type="button" class="chat-attach-button" aria-label="Dosya ekle" title="Dosya ekle" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+                  </button>
+                  <input id="dm-input" name="message" type="text" maxlength="2000" autocomplete="off" placeholder="Mesajını yaz..." required disabled>
+                  <input id="dm-file-input" type="file" hidden accept="image/*,video/*,audio/*,.pdf,.txt,.md,.csv,.zip,.json">
+                  <div id="dm-attachments-preview" class="chat-attachments-preview" hidden></div>
+                </div>
                 <button id="dm-send" type="submit" aria-label="Mesajı gönder" disabled>↑</button>
               </form>
             </section>
@@ -286,7 +293,14 @@
               <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
               <form id="chat-form" class="chat-form">
                 <label class="sr-only" for="chat-input">Mesaj yaz</label>
-                <input id="chat-input" name="message" type="text" maxlength="2000" autocomplete="off" placeholder="Mesajını yaz..." required disabled>
+                <div class="chat-input-wrapper">
+                  <button id="chat-attach-button" type="button" class="chat-attach-button" aria-label="Dosya ekle" title="Dosya ekle" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+                  </button>
+                  <input id="chat-input" name="message" type="text" maxlength="2000" autocomplete="off" placeholder="Mesajını yaz..." required disabled>
+                  <input id="chat-file-input" type="file" hidden accept="image/*,video/*,audio/*,.pdf,.txt,.md,.csv,.zip,.json">
+                  <div id="chat-attachments-preview" class="chat-attachments-preview" hidden></div>
+                </div>
                 <button id="send-chat-message" type="submit" aria-label="Mesajı gönder" disabled>↑</button>
               </form>
             </section>

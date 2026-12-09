@@ -5,6 +5,16 @@ const { createHash, randomUUID, randomBytes, scryptSync, timingSafeEqual } = req
 const { WebSocket, WebSocketServer } = require("ws");
 const MAX_SERVER_IMAGE_BYTES = 256 * 1024;
 const MAX_JSON_BODY_BYTES = 512 * 1024;
+const MAX_CHAT_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB
+const ALLOWED_ATTACHMENT_TYPES = [
+  "image/png", "image/jpeg", "image/webp", "image/gif",
+  "video/mp4", "video/webm", "video/quicktime",
+  "audio/mpeg", "audio/wav", "audio/ogg", "audio/webm",
+  "application/pdf",
+  "text/plain", "text/markdown", "text/csv",
+  "application/zip", "application/x-zip-compressed",
+  "application/json",
+];
 const SERVER_PERMISSION_DEFINITIONS = {
   manage_server: {
     name: "Sunucuyu Yönet",
@@ -770,6 +780,99 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
 
   function hashServerPassword(password, salt) {
     return scryptSync(password, salt, passwordBytes).toString("hex");
+  }
+
+  async function handleChatUpload(request, response, requestUrl) {
+    const user = getUser(request);
+    if (!user) {
+      sendJson(response, 401, { error: "Dosya yüklemek için giriş yap." });
+      return;
+    }
+    const contentType = request.headers["content-type"] || "";
+    if (!contentType.startsWith("multipart/form-data")) {
+      sendJson(response, 400, { error: "multipart/form-data gerekli." });
+      return;
+    }
+    const boundary = contentType.match(/boundary=([^;]+)/);
+    if (!boundary) {
+      sendJson(response, 400, { error: "Geçersiz multipart boundary." });
+      return;
+    }
+    const boundaryBytes = Buffer.from("--" + boundary[1].trim());
+    const chunks = [];
+    let totalBytes = 0;
+    for await (const chunk of request) {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_CHAT_ATTACHMENT_BYTES + 1024) {
+        sendJson(response, 413, { error: `Dosya boyutu ${Math.round(MAX_CHAT_ATTACHMENT_BYTES / 1024 / 1024)} MB'ı aşıyor.` });
+        return;
+      }
+      chunks.push(chunk);
+    }
+    const body = Buffer.concat(chunks);
+    const parts = body.split(boundaryBytes);
+    let fileBuffer = null;
+    let fileName = "";
+    let fileType = "";
+    for (const part of parts) {
+      const headerEnd = part.indexOf("\r\n\r\n");
+      if (headerEnd === -1) continue;
+      const headers = part.slice(0, headerEnd).toString("utf8");
+      const contentDisposition = headers.match(/name="file"[^;]*(?:;\s*filename="([^"]*)")?/);
+      if (!contentDisposition) continue;
+      const contentTypeMatch = headers.match(/Content-Type:\s*([^\r\n]+)/i);
+      fileType = contentTypeMatch ? contentTypeMatch[1].trim() : "";
+      fileName = contentDisposition[1] || "file";
+      const fileStart = headerEnd + 4;
+      const fileEnd = part.indexOf("\r\n--", fileStart);
+      fileBuffer = fileEnd !== -1 ? part.slice(fileStart, fileEnd) : part.slice(fileStart);
+      break;
+    }
+    if (!fileBuffer || fileBuffer.length === 0) {
+      sendJson(response, 400, { error: "Dosya bulunamadı." });
+      return;
+    }
+    if (!ALLOWED_ATTACHMENT_TYPES.includes(fileType)) {
+      sendJson(response, 400, { error: "Bu dosya türü desteklenmiyor." });
+      return;
+    }
+    if (fileBuffer.length > MAX_CHAT_ATTACHMENT_BYTES) {
+      sendJson(response, 413, { error: `Dosya boyutu ${Math.round(MAX_CHAT_ATTACHMENT_BYTES / 1024 / 1024)} MB'ı aşıyor.` });
+      return;
+    }
+    const fileId = randomUUID();
+    const ext = path.extname(fileName) || getExtensionFromMime(fileType);
+    const storedName = `${fileId}${ext}`;
+    const uploadDir = path.join(__dirname, "data", "uploads");
+    fs.mkdirSync(uploadDir, { recursive: true });
+    const filePath = path.join(uploadDir, storedName);
+    fs.writeFileSync(filePath, fileBuffer);
+    const fileUrl = `/api/chat/files/${storedName}`;
+    sendJson(response, 200, { file: { id: fileId, name: fileName, type: fileType, size: fileBuffer.length, url: fileUrl } });
+  }
+
+  function getExtensionFromMime(mime) {
+    const map = {
+      "image/png": ".png",
+      "image/jpeg": ".jpg",
+      "image/webp": ".webp",
+      "image/gif": ".gif",
+      "video/mp4": ".mp4",
+      "video/webm": ".webm",
+      "video/quicktime": ".mov",
+      "audio/mpeg": ".mp3",
+      "audio/wav": ".wav",
+      "audio/ogg": ".ogg",
+      "audio/webm": ".webm",
+      "application/pdf": ".pdf",
+      "text/plain": ".txt",
+      "text/markdown": ".md",
+      "text/csv": ".csv",
+      "application/zip": ".zip",
+      "application/x-zip-compressed": ".zip",
+      "application/json": ".json",
+    };
+    return map[mime] || ".bin";
   }
 
   async function handleApi(request, response, requestUrl) {
@@ -2910,6 +3013,58 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
       return;
     }
     if (requestUrl.pathname.startsWith("/api/")) {
+      if (requestUrl.pathname === "/api/chat/upload" && request.method === "POST") {
+        handleChatUpload(request, response, requestUrl).catch((error) => {
+          if (response.headersSent || response.destroyed) return;
+          console.error("Chat upload error:", error);
+          sendJson(response, error.status || 500, {
+            error: error.status ? error.message : "Dosya yüklenemedi. Lütfen tekrar dene.",
+          });
+        });
+        return;
+      }
+      const fileMatch = requestUrl.pathname.match(/^\/api\/chat\/files\/([a-f\d-]{36}\.[a-z0-9]+)$/i);
+      if (fileMatch && request.method === "GET") {
+        const fileName = fileMatch[1];
+        const filePath = path.join(__dirname, "data", "uploads", fileName);
+        if (!filePath.startsWith(path.join(__dirname, "data", "uploads") + path.sep)) {
+          response.writeHead(403).end("Forbidden");
+          return;
+        }
+        fs.readFile(filePath, (error, contents) => {
+          if (error) {
+            response.writeHead(error.code === "ENOENT" ? 404 : 500).end("Not found");
+            return;
+          }
+          const ext = path.extname(fileName).toLowerCase();
+          const mimeTypes = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".gif": "image/gif",
+            ".mp4": "video/mp4",
+            ".webm": "video/webm",
+            ".mov": "video/quicktime",
+            ".mp3": "audio/mpeg",
+            ".wav": "audio/wav",
+            ".ogg": "audio/ogg",
+            ".pdf": "application/pdf",
+            ".txt": "text/plain",
+            ".md": "text/markdown",
+            ".csv": "text/csv",
+            ".zip": "application/zip",
+            ".json": "application/json",
+          };
+          response.writeHead(200, {
+            "Content-Type": mimeTypes[ext] || "application/octet-stream",
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+          });
+          response.end(contents);
+        });
+        return;
+      }
       handleApi(request, response, requestUrl).catch((error) => {
         if (response.headersSent || response.destroyed) return;
         console.error("API isteği başarısız:", error);
@@ -3295,8 +3450,25 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
         const before = { ...record };
         if (message.type === "message-edit") {
           const newText = typeof message.text === "string" ? message.text.trim() : "";
-          if (!newText || newText.length > 2000) return;
+          const attachments = Array.isArray(message?.attachments) ? message.attachments.slice(0, 5) : [];
+          if (!newText && attachments.length === 0) return;
+          if (newText.length > 2000) return;
+          for (const attachment of attachments) {
+            if (!attachment.id || !attachment.name || !attachment.type || !attachment.size || !attachment.url) {
+              webSocket.send(JSON.stringify({ type: "chat-error", message: "Geçersiz ek dosya." }));
+              return;
+            }
+            if (!ALLOWED_ATTACHMENT_TYPES.includes(attachment.type)) {
+              webSocket.send(JSON.stringify({ type: "chat-error", message: "Desteklenmeyen dosya türü." }));
+              return;
+            }
+            if (attachment.size > MAX_CHAT_ATTACHMENT_BYTES) {
+              webSocket.send(JSON.stringify({ type: "chat-error", message: "Dosya boyutu çok büyük." }));
+              return;
+            }
+          }
           record.text = newText;
+          record.attachments = attachments;
           record.editedAt = new Date().toISOString();
         } else if (message.type === "message-pin") {
           if (!record.pinnedAt && store.messages.filter((item) => item.serverId === serverId && item.channelId === channelId && item.pinnedAt).length >= 25) {
@@ -3320,7 +3492,24 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
       }
 
       const text = typeof message?.text === "string" ? message.text.trim() : "";
-      if (message?.type !== "chat-message" || !text || text.length > 2000) return;
+      const attachments = Array.isArray(message?.attachments) ? message.attachments.slice(0, 5) : [];
+      // Allow empty text if there are attachments
+      if (message?.type !== "chat-message" || (!text && attachments.length === 0) || text.length > 2000) return;
+      // Validate attachments
+      for (const attachment of attachments) {
+        if (!attachment.id || !attachment.name || !attachment.type || !attachment.size || !attachment.url) {
+          webSocket.send(JSON.stringify({ type: "chat-error", message: "Geçersiz ek dosya." }));
+          return;
+        }
+        if (!ALLOWED_ATTACHMENT_TYPES.includes(attachment.type)) {
+          webSocket.send(JSON.stringify({ type: "chat-error", message: "Desteklenmeyen dosya türü." }));
+          return;
+        }
+        if (attachment.size > MAX_CHAT_ATTACHMENT_BYTES) {
+          webSocket.send(JSON.stringify({ type: "chat-error", message: "Dosya boyutu çok büyük." }));
+          return;
+        }
+      }
       if (channel &&
         !hasChannelPermission(serverRecord, channel, webSocket.presenceUserId, "send_messages")) {
         webSocket.send(JSON.stringify({ type: "chat-error", message: "Bu kanala mesaj gönderme yetkin yok." }));
@@ -3344,6 +3533,7 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
           ? store.users.find((user) => user.id === webSocket.presenceUserId)?.username || name
           : name,
         text,
+        attachments,
         createdAt: new Date(now).toISOString(),
       };
       const previousMessages = store.messages;
@@ -3591,8 +3781,25 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
         const before = { ...record };
         if (message.type === "message-edit") {
           const newText = typeof message.text === "string" ? message.text.trim() : "";
-          if (!newText || newText.length > 2000) return;
+          const attachments = Array.isArray(message?.attachments) ? message.attachments.slice(0, 5) : [];
+          if (!newText && attachments.length === 0) return;
+          if (newText.length > 2000) return;
+          for (const attachment of attachments) {
+            if (!attachment.id || !attachment.name || !attachment.type || !attachment.size || !attachment.url) {
+              webSocket.send(JSON.stringify({ type: "dm-error", message: "Geçersiz ek dosya." }));
+              return;
+            }
+            if (!ALLOWED_ATTACHMENT_TYPES.includes(attachment.type)) {
+              webSocket.send(JSON.stringify({ type: "dm-error", message: "Desteklenmeyen dosya türü." }));
+              return;
+            }
+            if (attachment.size > MAX_CHAT_ATTACHMENT_BYTES) {
+              webSocket.send(JSON.stringify({ type: "dm-error", message: "Dosya boyutu çok büyük." }));
+              return;
+            }
+          }
           record.text = newText;
+          record.attachments = attachments;
           record.editedAt = new Date().toISOString();
         } else if (message.type === "message-pin") {
           if (!record.pinnedAt && store.directMessages.filter((item) => item.conversationId === webSocket.directMessageRoomId && item.pinnedAt).length >= 25) {
@@ -3615,7 +3822,24 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
       }
 
       const text = typeof message?.text === "string" ? message.text.trim() : "";
-      if (message?.type !== "dm-message" || !text || text.length > 2000) return;
+      const attachments = Array.isArray(message?.attachments) ? message.attachments.slice(0, 5) : [];
+      // Allow empty text if there are attachments
+      if (message?.type !== "dm-message" || (!text && attachments.length === 0) || text.length > 2000) return;
+      // Validate attachments
+      for (const attachment of attachments) {
+        if (!attachment.id || !attachment.name || !attachment.type || !attachment.size || !attachment.url) {
+          webSocket.send(JSON.stringify({ type: "dm-error", message: "Geçersiz ek dosya." }));
+          return;
+        }
+        if (!ALLOWED_ATTACHMENT_TYPES.includes(attachment.type)) {
+          webSocket.send(JSON.stringify({ type: "dm-error", message: "Desteklenmeyen dosya türü." }));
+          return;
+        }
+        if (attachment.size > MAX_CHAT_ATTACHMENT_BYTES) {
+          webSocket.send(JSON.stringify({ type: "dm-error", message: "Dosya boyutu çok büyük." }));
+          return;
+        }
+      }
       const messageGroup = groupId ? findGroup(groupId) : undefined;
       if (groupId ? !messageGroup?.memberIds.includes(webSocket.presenceUserId)
         : !canDirectMessage(webSocket.presenceUserId, recipientId)) {
@@ -3638,6 +3862,7 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
         groupId: groupId || undefined,
         name: store.users.find((item) => item.id === webSocket.presenceUserId).username,
         text,
+        attachments,
         createdAt: new Date(now).toISOString(),
       };
       const previousMessages = store.directMessages;
