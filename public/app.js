@@ -700,6 +700,7 @@ function connectDirectMessage(friend) {
       }
       dmInput.disabled = false;
       dmSend.disabled = false;
+      if (dmAttachButton) dmAttachButton.disabled = false;
       if (dmInput.value.trim()) dmForm.requestSubmit();
       dmInput.focus();
     } else if (message.type === "dm-message") {
@@ -716,6 +717,7 @@ function connectDirectMessage(friend) {
     if (activeDirectMessage?.id === friend.id) {
       dmInput.disabled = true;
       dmSend.disabled = true;
+      if (dmAttachButton) dmAttachButton.disabled = true;
       document.querySelector("#dm-status").textContent = "Bağlantı kesildi. Tekrar açarak yeniden dene.";
     }
   });
@@ -4385,6 +4387,7 @@ function openServerChat(server, channelId, title) {
 function setChatReady(ready) {
   chatInput.disabled = !ready;
   document.querySelector("#send-chat-message").disabled = !ready;
+  if (chatAttachButton) chatAttachButton.disabled = !ready;
 }
 
 function setMembersPanelVisible(visible) {
