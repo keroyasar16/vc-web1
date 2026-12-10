@@ -489,6 +489,7 @@
           <nav class="user-settings-tabs" aria-label="Kullanıcı ayarları">
             <button type="button" class="is-active" data-settings-page="security">Şifre ve Güvenlik</button>
             <button type="button" data-settings-page="audio">Ses</button>
+            <button type="button" data-settings-page="appearance">Görünüm</button>
             <button type="button" data-settings-page="shortcuts">Kısayol Tuşları</button>
           </nav>
           <section class="user-settings-page" data-settings-content="security">
@@ -546,6 +547,36 @@
             <label class="settings-checkbox"><input id="audio-test-monitor" type="checkbox" checked><span>Test sırasında kendi sesimi duy <small>Yankı olmaması için kulaklık kullanman önerilir.</small></span></label>
             <button id="speaker-test-button" class="settings-secondary-button" type="button">Hoparlör Testi</button>
             <p class="settings-note">Ses cihazı seçimleri bu tarayıcıda saklanır. Mikrofon izni için HTTPS veya localhost gerekir.</p>
+          </section>
+          <section class="user-settings-page" data-settings-content="appearance" hidden>
+            <h3 class="settings-section-title">Tema</h3>
+            <div class="theme-options" id="theme-options">
+              <button type="button" class="theme-option" data-theme="dark" aria-label="Koyu tema">
+                <span class="theme-preview" style="background: linear-gradient(135deg, #11131a, #1a1c23);"></span>
+                <span class="theme-name">Koyu (Varsayılan)</span>
+              </button>
+              <button type="button" class="theme-option" data-theme="light" aria-label="Açık tema">
+                <span class="theme-preview" style="background: linear-gradient(135deg, #ffffff, #f2f3f5);"></span>
+                <span class="theme-name">Açık (Beyaz)</span>
+              </button>
+              <button type="button" class="theme-option" data-theme="navy" aria-label="Lacivert tema">
+                <span class="theme-preview" style="background: linear-gradient(135deg, #0a0d14, #10151e);"></span>
+                <span class="theme-name">Lacivert</span>
+              </button>
+              <button type="button" class="theme-option" data-theme="midnight" aria-label="Gece Mavisi tema">
+                <span class="theme-preview" style="background: linear-gradient(135deg, #050f14, #0a181f);"></span>
+                <span class="theme-name">Gece Mavisi</span>
+              </button>
+              <button type="button" class="theme-option" data-theme="rose" aria-label="Pembe/Gül tema">
+                <span class="theme-preview" style="background: linear-gradient(135deg, #1a0a12, #26101c);"></span>
+                <span class="theme-name">Pembe / Gül</span>
+              </button>
+            </div>
+            <h3 class="settings-section-title">Görünen Ad</h3>
+            <label for="display-name-setting">Görünen ad (diğer kullanıcılar bunu görür)</label>
+            <input id="display-name-setting" type="text" maxlength="32" placeholder="Görünen adınız" autocomplete="nickname">
+            <p class="settings-note">Bu isim sohbetlerde ve üye listesinde gösterilir. Kullanıcı adınız (@kullanıcı) değişmez.</p>
+            <button id="save-display-name" class="settings-secondary-button" type="button">Kaydet</button>
           </section>
           <section class="user-settings-page" data-settings-content="shortcuts" hidden>
             <h3 class="settings-section-title">Özel Tuş Atamaları</h3>

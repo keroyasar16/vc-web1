@@ -935,14 +935,26 @@ function attachMessageActions(article, message, kind) {
       if (socket?.readyState !== WebSocket.OPEN) { showToast("Sohbet bağlantısı hazır değil."); return; }
       socket.send(JSON.stringify({ type, messageId: message.id, ...extra }));
     };
-    const action = (icon, label, fn, danger = false) => {
+    // SVG icons for menu items (monochrome, currentColor)
+    const icons = {
+      reply: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M10 9V5l-7 7 7 7v-4.5c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>',
+      edit: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+      copy: '<svg viewBox="0 0 24 24" width="18" height="18"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+      copyLink: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+      pin: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 17v5"/><path d="M9 10.75a1 1 0 0 0-.52-.22l-4.5 1c-.6.13-.84.8-.4 1.1l3.8 3.8c.26.26.68.26.94 0l1.98-1.98a4 4 0 0 1 1.05-5.62 3.5 3.5 0 0 1 4.95 0 4 4 0 0 1 0 5.61l-1.78 1.78a1 1 0 0 1-1.42 0l-2.37-2.37a1 1 0 0 0-1.44 0l-1.75 1.75a2.5 2.5 0 0 1-3.54 0 2.5 2.5 0 0 1 0-3.54Z"/></svg>',
+      unpin: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 17v5"/><path d="M9 10.75a1 1 0 0 0-.52-.22l-4.5 1c-.6.13-.84.8-.4 1.1l3.8 3.8c.26.26.68.26.94 0l1.98-1.98a4 4 0 0 1 1.05-5.62 3.5 3.5 0 0 1 4.95 0 4 4 0 0 1 0 5.61l-1.78 1.78a1 1 0 0 1-1.42 0l-2.37-2.37a1 1 0 0 0-1.44 0l-1.75 1.75a2.5 2.5 0 0 1-3.54 0 2.5 2.5 0 0 1 0-3.54Z"/></svg>',
+      delete: '<svg viewBox="0 0 24 24" width="18" height="18"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+      markUnread: '<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l2 2"/></svg>',
+    };
+
+    const action = (iconName, label, fn, danger = false) => {
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("role", "menuitem");
       if (danger) button.className = "is-danger";
       const symbol = document.createElement("span");
       symbol.className = "vc-message-menu-icon";
-      symbol.textContent = icon;
+      symbol.innerHTML = icons[iconName];
       const caption = document.createElement("span");
       caption.className = "vc-message-menu-label";
       caption.textContent = label;
@@ -950,13 +962,26 @@ function attachMessageActions(article, message, kind) {
       button.addEventListener("click", () => { closeVcMessageMenu(); fn(); });
       menu.append(button);
     };
-    if (own) action("✎", "Düzenle", async () => {
+
+    // Yanıtla (available for all messages)
+    action("reply", "Yanıtla", () => {
+      const current = messageState[kind].get(message.id);
+      if (!current) return;
+      const input = kind === "chat" ? chatInput : dmInput;
+      const mentionText = `@${current.username} `;
+      input.value = mentionText;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+
+    if (own) action("edit", "Düzenle", async () => {
       const current = messageState[kind].get(message.id);
       const value = await vcPrompt("Yeni mesaj metnini yaz.", { title: "Mesajı düzenle", value: current?.text || "", multiline: true, confirmText: "Kaydet" });
       if (value !== null && value.trim()) send("message-edit", { text: value.trim() });
     });
-    // Copy message text (available for all messages)
-    action("📋", "Kopyala", async () => {
+
+    // Mesajı Kopyala (available for all messages)
+    action("copy", "Kopyala", async () => {
       const current = messageState[kind].get(message.id);
       if (!current?.text) return;
       try {
@@ -966,8 +991,32 @@ function attachMessageActions(article, message, kind) {
         showToast("Kopyalama başarısız");
       }
     });
+
+    // Bağlantıyı Kopyala
+    action("copyLink", "Bağlantıyı Kopyala", async () => {
+      const baseUrl = window.location.origin + window.location.pathname;
+      const url = `${baseUrl}#message-${message.id}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("Mesaj bağlantısı kopyalandı");
+      } catch {
+        showToast("Kopyalama başarısız");
+      }
+    });
+
     action("▤", "Sil", async () => { if (await vcConfirm("Bu mesaj kalıcı olarak silinecek.", { title: "Mesaj silinsin mi?", confirmText: "Sil", tone: "danger" })) send("message-delete"); }, true);
-    action("📌", messageState[kind].get(message.id)?.pinnedAt ? "Sabitlemeyi kaldır" : "Başa tuttur", () => send("message-pin"));
+
+    // Başa tuttur / Sabitlemeyi kaldır
+    const isPinned = messageState[kind].get(message.id)?.pinnedAt;
+    action(isPinned ? "unpin" : "pin", isPinned ? "Sabitlemeyi kaldır" : "Başa tuttur", () => send("message-pin"));
+
+    // Okundu olarak işaretle / Okunmamış olarak işaretle (moderator only for others' messages)
+    if (moderator && !own) {
+      action("markUnread", "Okunmamış olarak işaretle", () => {
+        // TODO: implement mark unread
+        showToast("Bu özellik yakında eklenecek");
+      });
+    }
     const container = document.body || document.documentElement;
   if (container) container.append(menu);
     const rect = trigger.getBoundingClientRect();
@@ -2042,7 +2091,50 @@ function setUserSettingsPage(page) {
     content.hidden = content.dataset.settingsContent !== page;
   });
   if (page === "audio") loadAudioSettings().catch((error) => showToast(error.message));
+  if (page === "appearance") loadAppearanceSettings().catch((error) => showToast(error.message));
 }
+
+function loadAppearanceSettings() {
+  const savedTheme = localStorage.getItem("oda.theme") || "dark";
+  document.documentElement.setAttribute("data-theme", savedTheme);
+  document.querySelectorAll(".theme-option").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.theme === savedTheme);
+  });
+  const displayNameInput = document.querySelector("#display-name-setting");
+  if (displayNameInput && accountUser) {
+    displayNameInput.value = accountUser.displayName || accountUser.username || "";
+  }
+}
+
+document.querySelectorAll(".theme-option").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const theme = btn.dataset.theme;
+    localStorage.setItem("oda.theme", theme);
+    document.documentElement.setAttribute("data-theme", theme);
+    document.querySelectorAll(".theme-option").forEach((b) => b.classList.toggle("is-active", b.dataset.theme === theme));
+    showToast(`Tema değiştirildi: ${btn.querySelector(".theme-name").textContent}`);
+  });
+});
+
+document.querySelector("#save-display-name").addEventListener("click", async () => {
+  const input = document.querySelector("#display-name-setting");
+  const newDisplayName = input.value.trim();
+  if (!newDisplayName) { showToast("İsim boş olamaz"); return; }
+  if (newDisplayName.length > 32) { showToast("İsim en fazla 32 karakter olabilir"); return; }
+  try {
+    const result = await apiRequest("/api/me/profile", {
+      method: "PATCH",
+      body: { displayName: newDisplayName },
+    });
+    accountUser = { ...accountUser, ...result.profile };
+    displayName = result.profile.displayName || result.profile.username;
+    showAccount();
+    applyLiveProfile(result.profile);
+    showToast("Görünen ad güncellendi");
+  } catch (error) {
+    showToast(error.message);
+  }
+});
 
 document.querySelector("#change-password-button").addEventListener("click", async () => {
   const currentPassword = userSettingsForm.elements.currentPassword.value;
@@ -2486,6 +2578,13 @@ function applySavedAudioPreferences() {
 
 // Call on startup to ensure volumes are applied early
 applySavedAudioPreferences();
+
+// Load theme on startup
+function loadTheme() {
+  const savedTheme = localStorage.getItem("oda.theme") || "dark";
+  document.documentElement.setAttribute("data-theme", savedTheme);
+}
+loadTheme();
 
 audioInputDevice.addEventListener("change", async () => {
   saveAudioPreference("inputDevice", audioInputDevice.value);

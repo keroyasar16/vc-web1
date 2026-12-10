@@ -108,6 +108,7 @@ function publicUserProfile(user) {
   return {
     id: user.id,
     username: user.username,
+    displayName: typeof user.displayName === "string" ? user.displayName : user.username,
     bio: typeof user.bio === "string" ? user.bio : "",
     avatar: typeof user.avatar === "string" ? user.avatar : "",
     createdAt: typeof user.createdAt === "string" ? user.createdAt : null,
@@ -1606,12 +1607,17 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
       const body = await readJson(request);
       const username = typeof body.username === "string" ? body.username.trim() : user.username;
       const bio = typeof body.bio === "string" ? body.bio.trim() : user.bio || "";
+      const displayName = typeof body.displayName === "string" ? body.displayName.trim() : user.displayName || user.username;
       if (!/^[\p{L}\p{N}_-]{3,24}$/u.test(username)) {
         sendJson(response, 400, { error: "Kullanıcı adı 3-24 karakter olmalı; harf, rakam, _ ve - kullanılabilir." });
         return;
       }
       if (bio.length > 500) {
         sendJson(response, 400, { error: "Biyografi en fazla 500 karakter olabilir." });
+        return;
+      }
+      if (displayName.length > 32) {
+        sendJson(response, 400, { error: "Görünen ad en fazla 32 karakter olabilir." });
         return;
       }
       const normalizedUsername = username.toLocaleLowerCase("tr");
@@ -1630,10 +1636,11 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
         }
         avatar = body.avatar;
       }
-      const previousProfile = { username: user.username, bio: user.bio, avatar: user.avatar };
+      const previousProfile = { username: user.username, bio: user.bio, avatar: user.avatar, displayName: user.displayName };
       user.username = username;
       user.bio = bio;
       user.avatar = avatar;
+      user.displayName = displayName;
       try {
         persistStore();
       } catch (error) {
