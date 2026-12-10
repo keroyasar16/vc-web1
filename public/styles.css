@@ -1242,7 +1242,7 @@ body {
   max-width: 100%;
   box-sizing: border-box;
 }
-.chat-message { display: flex; gap: 12px; min-width: 0; width: 100%; box-sizing: border-box; padding: 4px 0; min-height: 0; }
+.chat-message { display: flex; gap: 12px; min-width: 0; width: 100%; box-sizing: border-box; padding: 4px 0; min-height: 0; align-items: stretch; }
 .chat-message > .chat-avatar { flex: 0 0 36px; width: 36px; height: 36px; margin-top: 2px; align-self: flex-start; min-height: 0; }
 .chat-message > .chat-message-content { flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%; }
 .chat-avatar {
