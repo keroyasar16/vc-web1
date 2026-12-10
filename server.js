@@ -782,6 +782,36 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
     return scryptSync(password, salt, passwordBytes).toString("hex");
   }
 
+  function splitBuffer(buffer, separator) {
+    const parts = [];
+    let start = 0;
+    while (true) {
+      const index = findBufferIndex(buffer, separator, start);
+      if (index === -1) {
+        parts.push(buffer.subarray(start));
+        break;
+      }
+      parts.push(buffer.subarray(start, index));
+      start = index + separator.length;
+    }
+    return parts;
+  }
+
+  function findBufferIndex(buffer, search, start = 0) {
+    if (search.length === 0) return start;
+    for (let i = start; i <= buffer.length - search.length; i++) {
+      let match = true;
+      for (let j = 0; j < search.length; j++) {
+        if (buffer[i + j] !== search[j]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) return i;
+    }
+    return -1;
+  }
+
   async function handleChatUpload(request, response, requestUrl) {
     const user = getUser(request);
     if (!user) {
@@ -810,7 +840,7 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
       chunks.push(chunk);
     }
     const body = Buffer.concat(chunks);
-    const parts = body.split(boundaryBytes);
+    const parts = splitBuffer(body, boundaryBytes);
     let fileBuffer = null;
     let fileName = "";
     let fileType = "";
