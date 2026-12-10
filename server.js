@@ -2292,16 +2292,10 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
         return;
       }
       const body = await readJson(request);
-      const channelId = typeof body.channelId === "string" ? body.channelId : "";
-      if (!channelId) {
-        sendJson(response, 400, { error: "Hedef kanal belirtilmedi." });
-        return;
-      }
-      const channel = serverRecord.channels.find((item) => item.id === channelId);
-      if (!channel || channel.type !== "voice") {
-        sendJson(response, 404, { error: "Ses kanalı bulunamadı." });
-        return;
-      }
+      const channelId = body.channelId ?? null;
+      // If channelId is null/empty, it means "kick from voice channel" (disconnect)
+      const isDisconnect = channelId === null || channelId === "";
+
       const sourceConnection = Array.from(serverConnections.get(serverRecord.id) || []).find(
         (connection) => connection.presenceUserId === targetId && connection.presenceKind === "voice"
       );
@@ -2309,27 +2303,56 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
         sendJson(response, 400, { error: "Kullanıcı bir ses kanalında değil." });
         return;
       }
-      if (sourceConnection.channelId === channelId) {
-        sendJson(response, 400, { error: "Kullanıcı zaten bu kanalda." });
-        return;
+
+      if (!isDisconnect) {
+        // Moving to another channel - validate target channel
+        if (typeof channelId !== "string" || !channelId) {
+          sendJson(response, 400, { error: "Hedef kanal belirtilmedi." });
+          return;
+        }
+        const channel = serverRecord.channels.find((item) => item.id === channelId);
+        if (!channel || channel.type !== "voice") {
+          sendJson(response, 404, { error: "Ses kanalı bulunamadı." });
+          return;
+        }
+        if (sourceConnection.channelId === channelId) {
+          sendJson(response, 400, { error: "Kullanıcı zaten bu kanalda." });
+          return;
+        }
+        if (!hasChannelPermission(serverRecord, channel, targetId, "connect")) {
+          sendJson(response, 403, { error: "Kullanıcının hedef kanala katılma izni yok." });
+          return;
+        }
       }
-      if (!hasChannelPermission(serverRecord, channel, targetId, "connect")) {
-        sendJson(response, 403, { error: "Kullanıcının hedef kanala katılma izni yok." });
-        return;
-      }
+
       const previousChannelId = sourceConnection.channelId;
-      sourceConnection.channelId = channelId;
-      publishServerMembers(serverRecord.id);
-      // Notify the moved user's voice connection to switch channels
-      if (sourceConnection.readyState === WebSocket.OPEN) {
-        sourceConnection.send(JSON.stringify({
-          type: "voice-channel-moved",
-          channelId,
-          previousChannelId,
-          serverId: serverRecord.id,
-        }));
+      if (isDisconnect) {
+        // Kick from voice channel - remove from voice
+        sourceConnection.channelId = null;
+        sourceConnection.presenceKind = "online";
+      } else {
+        sourceConnection.channelId = channelId;
       }
-      sendJson(response, 200, { ok: true, channelId });
+      publishServerMembers(serverRecord.id);
+
+      // Notify the moved user's voice connection
+      if (sourceConnection.readyState === WebSocket.OPEN) {
+        if (isDisconnect) {
+          sourceConnection.send(JSON.stringify({
+            type: "voice-disconnected",
+            previousChannelId,
+            serverId: serverRecord.id,
+          }));
+        } else {
+          sourceConnection.send(JSON.stringify({
+            type: "voice-channel-moved",
+            channelId,
+            previousChannelId,
+            serverId: serverRecord.id,
+          }));
+        }
+      }
+      sendJson(response, 200, { ok: true, channelId: isDisconnect ? null : channelId });
       return;
     }
 

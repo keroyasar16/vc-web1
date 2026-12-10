@@ -4967,7 +4967,7 @@ function showMemberContextMenu(target, x, y) {
     addSeparator();
     addItem("Roller", () => openServerRoles(server, target.userId));
   }
-  // Add "Taşı" (Move) option for voice channel members
+  // Add "Taşı" (Move) and "Odadan At" (Kick from voice) options for voice channel members
   if (server && target.isServerMember && target.userId && !targetIsSelf && server.canMoveMembers && voiceActive && currentServer?.id === server.id) {
     const voiceParticipant = serverVoiceParticipants.find((p) => p.id === target.userId);
     if (voiceParticipant && voiceParticipant.channelId) {
@@ -5003,6 +5003,11 @@ function showMemberContextMenu(target, x, y) {
         moveSubmenu.append(moveButton, submenuList);
         menu.append(moveSubmenu);
       }
+      // Add "Odadan At" (Kick from voice channel) option
+      addItem("Odadan At", async () => {
+        if (!await vcConfirm(`${target.username} ses kanalından çıkarıldı.`, { title: "Odadan at", confirmText: "At", tone: "danger", icon: "user" })) return;
+        await kickMemberFromVoiceChannel(server.id, target.userId, target.username);
+      }, "is-danger");
     }
   }
   if (server && target.isServerMember && target.userId && !targetIsSelf &&
@@ -5092,6 +5097,24 @@ async function moveMemberToChannel(serverId, userId, targetChannelId, username) 
     }
     renderServers();
     showToast(`${username} "${targetChannelId}" kanalına taşındı`);
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function kickMemberFromVoiceChannel(serverId, userId, username) {
+  try {
+    await apiRequest(`/api/servers/${serverId}/members/${userId}/move`, {
+      method: "POST",
+      body: { channelId: null },
+    });
+    // Update local voice participants to reflect the disconnect immediately
+    const participant = serverVoiceParticipants.find((p) => p.id === userId);
+    if (participant) {
+      participant.channelId = null;
+    }
+    renderServers();
+    showToast(`${username} ses kanalından çıkarıldı`);
   } catch (error) {
     showToast(error.message);
   }
