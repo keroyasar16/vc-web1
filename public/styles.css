@@ -1873,6 +1873,8 @@ body {
   color: var(--text-inverse);
   font: 700 30px "Space Grotesk", sans-serif;
   box-shadow: var(--shadow-lg);
+  position: relative;
+  z-index: 2;
 }
 .user-profile-avatar.has-photo {
   background-size: cover;
