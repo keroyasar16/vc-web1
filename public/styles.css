@@ -1031,8 +1031,11 @@ body {
   gap: 18px;
   overflow-y: auto;
   padding: 24px clamp(14px, 3vw, 36px);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
-.chat-message { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: start; gap: 12px; }
+.chat-message { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
 .chat-avatar {
   width: 36px;
   height: 36px;
@@ -1043,8 +1046,9 @@ body {
   color: #fff;
   font-size: 12px;
   font-weight: 700;
+  flex-shrink: 0;
 }
-.chat-message-content { min-width: 0; }
+.chat-message-content { min-width: 0; width: 100%; overflow-wrap: anywhere; }
 .chat-message-meta { display: flex; align-items: baseline; gap: 8px; }
 .chat-message-meta strong { color: #f2f3f5; font-size: 12px; }
 .chat-message-meta time { color: #949ba4; font-size: 9px; }
@@ -1956,7 +1960,10 @@ body {
 
 /* Drag region for custom title bar */
 .topbar,
-.workspace-topbar {
+.workspace-topbar,
+.chat-header,
+.dm-header,
+.room-header {
   -webkit-app-region: drag;
 }
 .vc-window-controls,
@@ -1969,7 +1976,13 @@ body {
 .workspace-topbar-actions,
 .members-toggle-button,
 .bug-report-button,
-.vc-client-download-workspace {
+.vc-client-download-workspace,
+.chat-header button,
+.chat-header .return-to-voice,
+.dm-header button,
+.dm-header .dm-action-button,
+.room-header button,
+.invite-button {
   -webkit-app-region: no-drag;
 }
 
