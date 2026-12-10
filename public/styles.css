@@ -913,7 +913,7 @@ body {
 .dm-recipient p { margin: 3px 0 0; color: #b5bac1; font-size: 10px; }
 .dm-messages { min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; padding: 24px clamp(14px, 3vw, 36px); }
 .dm-empty-state { margin: auto; color: #949ba4; font-size: 12px; text-align: center; }
-.dm-form { width: calc(100% - 40px); }
+.dm-form { width: 100%; max-width: 100%; box-sizing: border-box; }
 .dm-messages .is-own-message .chat-avatar { background: #248046; }
 .workspace-room {
   min-height: 0;
@@ -1139,8 +1139,9 @@ body {
   background: #2f3136;
   color: #f2f3f5;
   text-decoration: none;
-  min-width: 200px;
+  min-width: 0;
   max-width: 360px;
+  width: 100%;
 }
 .chat-attachment-file:hover { border-color: #5865f2; }
 .chat-attachment-file.is-pdf { border-color: rgba(250,166,26,.4); }
@@ -1726,6 +1727,47 @@ body {
   #dashboard .guild-button { flex-shrink: 0; }
   .vc-invite-panel, dialog { box-sizing: border-box; max-width: calc(100vw - 24px); }
   .profile-avatar-upload { min-width: 0; }
+
+  /* Chat responsive fixes */
+  #dashboard .chat-view { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+  #dashboard .chat-messages { padding: 16px 10px; }
+  #dashboard .chat-message { min-width: 0; }
+  #dashboard .chat-message-content { min-width: 0; }
+  #dashboard .chat-form { margin: 0 8px 14px; padding: 4px 4px 4px 8px; }
+  #dashboard .chat-input-wrapper { gap: 6px; }
+  #dashboard .chat-attach-button { width: 28px; height: 28px; }
+  #dashboard .chat-attach-button svg { width: 18px; height: 18px; }
+  #dashboard .chat-form input { font-size: 16px; }
+  #dashboard .chat-form button { width: 30px; font-size: 16px; }
+  #dashboard .chat-attachments-preview { padding: 6px; gap: 4px; }
+  #dashboard .chat-attachment-item { padding: 3px 6px; }
+  #dashboard .chat-attachment-name { font-size: 10px; }
+  #dashboard .chat-attachment-size { font-size: 8px; }
+  #dashboard .chat-attachment-remove { width: 18px; height: 18px; font-size: 12px; }
+  #dashboard .chat-message-attachments { gap: 6px; }
+  #dashboard .chat-attachment img { max-width: 100%; max-height: 280px; }
+  #dashboard .chat-attachment video { max-width: 100%; max-height: 280px; }
+  #dashboard .chat-attachment-file { padding: 8px 10px; gap: 8px; }
+  #dashboard .chat-attachment-file-icon { font-size: 20px; }
+  #dashboard .chat-attachment-file-name { font-size: 11px; }
+  #dashboard .chat-attachment-file-size { font-size: 9px; }
+  #dashboard .vc-message-actions { right: 4px; }
+  #dashboard .vc-message-menu-trigger { padding: 4px; font-size: 14px; }
+  #dashboard .vc-message-menu { min-width: 140px; }
+  #dashboard .vc-message-menu-label { font-size: 12px; }
+  #dashboard .vc-message-menu-icon { font-size: 14px; }
+
+  /* DM responsive fixes */
+  #dashboard .dm-view { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+  #dashboard .dm-messages { padding: 16px 10px; }
+  #dashboard .dm-form { margin: 0 8px 14px; padding: 4px 4px 4px 8px; }
+  #dashboard .dm-form .chat-input-wrapper { gap: 6px; }
+  #dashboard .dm-form .chat-attach-button { width: 28px; height: 28px; }
+  #dashboard .dm-form .chat-attach-button svg { width: 18px; height: 18px; }
+  #dashboard .dm-form input { font-size: 16px; }
+  #dashboard .dm-form button { width: 30px; font-size: 16px; }
+  #dashboard .dm-messages .chat-attachment img { max-width: 100%; max-height: 280px; }
+  #dashboard .dm-messages .chat-attachment video { max-width: 100%; max-height: 280px; }
 }
 
 /* Profile photos across voice tiles and channel participant lists */

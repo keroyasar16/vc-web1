@@ -955,6 +955,17 @@ function attachMessageActions(article, message, kind) {
       const value = await vcPrompt("Yeni mesaj metnini yaz.", { title: "Mesajı düzenle", value: current?.text || "", multiline: true, confirmText: "Kaydet" });
       if (value !== null && value.trim()) send("message-edit", { text: value.trim() });
     });
+    // Copy message text (available for all messages)
+    action("📋", "Kopyala", async () => {
+      const current = messageState[kind].get(message.id);
+      if (!current?.text) return;
+      try {
+        await navigator.clipboard.writeText(current.text);
+        showToast("Mesaj kopyalandı");
+      } catch {
+        showToast("Kopyalama başarısız");
+      }
+    });
     action("▤", "Sil", async () => { if (await vcConfirm("Bu mesaj kalıcı olarak silinecek.", { title: "Mesaj silinsin mi?", confirmText: "Sil", tone: "danger" })) send("message-delete"); }, true);
     action("📌", messageState[kind].get(message.id)?.pinnedAt ? "Sabitlemeyi kaldır" : "Başa tuttur", () => send("message-pin"));
     const container = document.body || document.documentElement;
