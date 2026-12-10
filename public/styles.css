@@ -1348,7 +1348,7 @@ body {
 #display-name-setting::placeholder { color: var(--text-muted); }
 
 /* Chat message attachments */
-.chat-message-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; width: 100%; min-width: 0; box-sizing: border-box; contain: layout; }
+.chat-message-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; width: 100%; min-width: 0; box-sizing: border-box; contain: layout; justify-content: flex-start; }
 .chat-attachment { position: relative; border-radius: 8px; overflow: hidden; max-width: 100%; box-sizing: border-box; contain: layout; }
 .chat-attachment img { max-width: 100%; max-height: 360px; height: auto; display: block; cursor: zoom-in; object-fit: contain; aspect-ratio: 16/9; }
 .chat-attachment video { max-width: 100%; max-height: 360px; height: auto; display: block; background: var(--bg-secondary); aspect-ratio: 16/9; }
