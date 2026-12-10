@@ -2172,7 +2172,11 @@ function formatMemberDate(value) {
 }
 
 let pendingProfileAvatar = "";
+let pendingProfileBanner = "";
 const profileAvatarInput = document.querySelector("#profile-avatar-input");
+const profileBannerInput = document.querySelector("#profile-banner-input");
+const profileBannerPreview = document.querySelector("#profile-banner-preview");
+
 profileAvatarInput.addEventListener("change", async () => {
   const file = profileAvatarInput.files?.[0];
   if (!file) return;
@@ -2202,13 +2206,65 @@ document.querySelector("#profile-avatar-remove").addEventListener("click", () =>
   setAvatar(document.querySelector("#profile-edit-avatar"), profile);
 });
 
+// Kapak fotoğrafı işleme
+profileBannerInput.addEventListener("change", async () => {
+  const file = profileBannerInput.files?.[0];
+  if (!file) return;
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    showToast("PNG, JPEG veya WebP seç. Dosya 5 MB'dan küçük olmalı.");
+    profileBannerInput.value = "";
+    return;
+  }
+  try {
+    const image = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    // 16:9 aspect ratio, max 1280px width
+    const maxWidth = 1280;
+    const targetHeight = Math.round(maxWidth * 9 / 16);
+    canvas.width = maxWidth;
+    canvas.height = targetHeight;
+    const context = canvas.getContext("2d");
+    // Cover fit - fill the canvas maintaining aspect ratio
+    const scale = Math.max(maxWidth / image.width, targetHeight / image.height);
+    const drawWidth = image.width * scale;
+    const drawHeight = image.height * scale;
+    context.drawImage(image, (maxWidth - drawWidth) / 2, (targetHeight - drawHeight) / 2, drawWidth, drawHeight);
+    image.close();
+    pendingProfileBanner = canvas.toDataURL("image/jpeg", .7);
+    // Check size (base64 is ~33% larger than binary)
+    if (pendingProfileBanner.length > 300000) {
+      showToast("Kapak fotoğrafı çok büyük (300 KB sınırı). Daha küçük bir görsel deneyin.");
+      pendingProfileBanner = "";
+      profileBannerInput.value = "";
+      return;
+    }
+    profileBannerPreview.style.backgroundImage = `url(${pendingProfileBanner})`;
+    profileBannerPreview.style.backgroundSize = "cover";
+    profileBannerPreview.style.backgroundPosition = "center";
+  } catch { showToast("Kapak fotoğrafı işlenemedi. Başka bir görsel dene."); }
+});
+document.querySelector("#profile-banner-remove").addEventListener("click", () => {
+  pendingProfileBanner = "";
+  profileBannerInput.value = "";
+  profileBannerPreview.style.backgroundImage = "";
+});
+
 function openProfileEditor(profile) {
   profileAvatarInput.value = "";
+  profileBannerInput.value = "";
   profileEditForm.elements.username.value = profile.username || "";
   profileEditForm.elements.bio.value = profile.bio || "";
   pendingProfileAvatar = profile.avatar || "";
+  pendingProfileBanner = profile.banner || "";
   setAvatar(document.querySelector("#profile-edit-avatar"), profile);
   setAvatar(document.querySelector("#profile-avatar-preview"), profile);
+  if (pendingProfileBanner) {
+    profileBannerPreview.style.backgroundImage = `url(${pendingProfileBanner})`;
+    profileBannerPreview.style.backgroundSize = "cover";
+    profileBannerPreview.style.backgroundPosition = "center";
+  } else {
+    profileBannerPreview.style.backgroundImage = "";
+  }
   document.querySelector("#profile-edit-joined").textContent = formatMemberDate(profile.createdAt);
   profileEditDialog.showModal();
   profileEditForm.elements.username.focus();
@@ -2230,6 +2286,7 @@ profileEditForm.addEventListener("submit", async (event) => {
         username: profileEditForm.elements.username.value.trim(),
         bio: profileEditForm.elements.bio.value.trim(),
         avatar: pendingProfileAvatar,
+        banner: pendingProfileBanner,
       },
     });
     accountUser = { ...accountUser, ...result.profile };

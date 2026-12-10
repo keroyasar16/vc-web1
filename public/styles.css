@@ -1826,6 +1826,18 @@ body {
 .profile-avatar-actions { display:grid; gap:8px; min-width:0; flex:1; }
 .profile-avatar-actions input { max-width:100%; font-size:12px; }
 .profile-avatar-actions small { color:var(--text-muted); line-height:1.5; }
+
+/* Kapak fotoğrafı yükleme */
+.profile-banner-upload { position:relative; background:var(--bg-card); border:1px solid var(--bg-hover); border-radius:12px; margin-bottom:14px; overflow:hidden; }
+.profile-banner-preview { width:100%; aspect-ratio: 16/9; min-height:160px; background:linear-gradient(135deg, var(--bg-tertiary), var(--bg-primary)); background-size:cover; background-position:center; border-radius:8px 8px 0 0; }
+.profile-banner-actions { display:flex; flex-wrap:wrap; gap:8px; padding:12px; align-items:center; }
+.profile-banner-actions input { flex:1; min-width:200px; font-size:12px; }
+.profile-banner-actions small { color:var(--text-muted); line-height:1.5; width:100%; }
+.profile-banner-actions .settings-secondary-button { flex-shrink:0; }
+@media(max-width:600px) {
+  .profile-banner-actions { flex-direction:column; align-items:flex-start; }
+  .profile-banner-actions input { width:100%; min-width:0; }
+}
 .account-avatar.has-photo, .friend-avatar.has-photo, .server-member-avatar.has-photo { background-size:cover; background-position:center; background-repeat:no-repeat; }
 .vc-invite-overlay { position:fixed; inset:0; z-index:999999; background:rgba(0,0,0,.78); display:flex; align-items:center; justify-content:center; padding:20px; }
 .vc-invite-panel { box-sizing:border-box; width:min(100%,500px); background:var(--bg-tertiary); border:1px solid var(--border-strong); color:var(--text-primary); padding:24px; border-radius:16px; box-shadow:0 20px 60px var(--shadow-xl); }

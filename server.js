@@ -111,6 +111,7 @@ function publicUserProfile(user) {
     displayName: typeof user.displayName === "string" ? user.displayName : user.username,
     bio: typeof user.bio === "string" ? user.bio : "",
     avatar: typeof user.avatar === "string" ? user.avatar : "",
+    banner: typeof user.banner === "string" ? user.banner : "",
     createdAt: typeof user.createdAt === "string" ? user.createdAt : null,
   };
 }
@@ -1636,10 +1637,21 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
         }
         avatar = body.avatar;
       }
-      const previousProfile = { username: user.username, bio: user.bio, avatar: user.avatar, displayName: user.displayName };
+      let banner = user.banner || "";
+      if (body.banner !== undefined) {
+        if (typeof body.banner !== "string" ||
+            (body.banner !== "" && !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(body.banner)) ||
+            Buffer.byteLength(body.banner, "utf8") > 300000) {
+          sendJson(response, 400, { error: "Kapak fotoğrafı PNG, JPEG veya WebP olmalı ve 300 KB sınırını aşmamalı." });
+          return;
+        }
+        banner = body.banner;
+      }
+      const previousProfile = { username: user.username, bio: user.bio, avatar: user.avatar, banner: user.banner, displayName: user.displayName };
       user.username = username;
       user.bio = bio;
       user.avatar = avatar;
+      user.banner = banner;
       user.displayName = displayName;
       try {
         persistStore();
