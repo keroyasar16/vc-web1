@@ -1734,7 +1734,7 @@ body {
 .member-profile-dialog .member-profile-banner { height: 112px; background: radial-gradient(ellipse at 75% 20%, rgba(166,127,255,.55), transparent 40%), linear-gradient(135deg, var(--bg-tertiary), var(--bg-tertiary) 58%, var(--bg-tertiary)); }
 .member-profile-header { position: relative; min-height: 83px; margin-bottom: 17px; }
 .member-profile-identity { min-width: 0; padding: 12px 14px 0 94px; }
-.member-profile-dialog .member-profile-avatar { position: absolute; bottom: 0; left: 16px; width: 66px; height: 66px; margin: 0; border: 6px solid var(--bg-primary); border-radius: 50%; font-size: 19px; }
+.member-profile-dialog .member-profile-avatar { position: absolute; bottom: 0; left: 16px; width: 66px; height: 66px; margin: 0; border: 6px solid var(--bg-primary); border-radius: 50%; font-size: 19px; background: var(--accent); color: var(--text-inverse); font-weight: 700; }
 .member-profile-dialog h2 { margin: 0; color: var(--text-primary); font-size: 19px; }
 .member-profile-status { display: flex; align-items: center; gap: 7px; margin: 4px 0 0; color: var(--text-muted); font-size: 11px; }
 .member-profile-status::before { width: 8px; height: 8px; border-radius: 50%; background: var(--offline); content: ""; }
@@ -1797,7 +1797,7 @@ body {
 .profile-edit-dialog textarea { min-height: 92px; resize: vertical; padding: 10px 12px; border: 1px solid var(--bg-hover); border-radius: 7px; outline: 0; background: var(--bg-input); color: var(--text-primary); font: inherit; font-size: 12px; line-height: 1.5; }
 .profile-edit-dialog textarea:focus { border-color: var(--accent); }
 .profile-edit-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 7px; }
-.profile-edit-heading .account-avatar { width: 46px; height: 46px; display: grid; place-items: center; font-size: 14px; }
+.profile-edit-heading .account-avatar { width: 46px; height: 46px; display: grid; place-items: center; font-size: 14px; background: var(--accent); color: var(--text-inverse); font-weight: 700; }
 .profile-edit-heading h2 { font-size: 22px; }
 .profile-joined-date { margin: 0; color: var(--text-secondary); font-size: 12px; }
 
@@ -1821,7 +1821,7 @@ body {
 .server-leave-action:not(:disabled) { color:var(--danger); }
 .server-leave-action:not(:disabled):hover { background:rgba(240,80,90,.17); }
 .profile-avatar-upload { display:flex; align-items:center; gap:16px; padding:14px; background:var(--bg-card); border:1px solid var(--bg-hover); border-radius:12px; margin-bottom:14px; }
-.profile-avatar-upload .account-avatar { flex:0 0 72px; width:72px; height:72px; border-radius:50%; display:grid; place-items:center; font-size:22px; }
+.profile-avatar-upload .account-avatar { flex:0 0 72px; width:72px; height:72px; border-radius:50%; display:grid; place-items:center; font-size:22px; background: var(--accent); color: var(--text-inverse); font-weight: 700; }
 .profile-avatar-actions { display:grid; gap:8px; min-width:0; flex:1; }
 .profile-avatar-actions input { max-width:100%; font-size:12px; }
 .profile-avatar-actions small { color:var(--text-muted); line-height:1.5; }
