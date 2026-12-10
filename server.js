@@ -1641,8 +1641,8 @@ function createServer({ dataFile = path.join(__dirname, "data", "store.json") } 
       if (body.banner !== undefined) {
         if (typeof body.banner !== "string" ||
             (body.banner !== "" && !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(body.banner)) ||
-            Buffer.byteLength(body.banner, "utf8") > 300000) {
-          sendJson(response, 400, { error: "Kapak fotoğrafı PNG, JPEG veya WebP olmalı ve 300 KB sınırını aşmamalı." });
+            Buffer.byteLength(body.banner, "utf8") > 2000000) {
+          sendJson(response, 400, { error: "Kapak fotoğrafı PNG, JPEG veya WebP olmalı ve 2 MB sınırını aşmamalı." });
           return;
         }
         banner = body.banner;

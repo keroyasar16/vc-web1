@@ -605,7 +605,8 @@
             <div class="profile-banner-actions">
               <input id="profile-banner-input" type="file" accept="image/png,image/jpeg,image/webp">
               <button id="profile-banner-remove" class="settings-secondary-button" type="button">Fotoğrafı kaldır</button>
-              <small>PNG, JPEG veya WebP. Önerilen 16:9 (örn. 1280x720). Maks 300 KB.</small>
+              <button id="profile-banner-save" class="primary-button" type="button"><span>Kapak fotoğrafını kaydet</span><span aria-hidden="true">→</span></button>
+              <small>PNG, JPEG veya WebP. Önerilen 16:9 (örn. 1280x720).</small>
             </div>
           </div>
 
@@ -615,6 +616,7 @@
             <div class="profile-avatar-actions">
               <input id="profile-avatar-input" type="file" accept="image/png,image/jpeg,image/webp">
               <button id="profile-avatar-remove" class="settings-secondary-button" type="button">Fotoğrafı kaldır</button>
+              <button id="profile-avatar-save" class="primary-button" type="button"><span>Profil fotoğrafını kaydet</span><span aria-hidden="true">→</span></button>
               <small>PNG, JPEG veya WebP. Fotoğraf otomatik küçültülür.</small>
             </div>
           </div>
@@ -627,9 +629,24 @@
           <p id="profile-edit-joined" class="profile-joined-date"></p>
           <div class="dialog-actions">
             <button id="cancel-profile-edit" class="dialog-cancel" type="button">Vazgeç</button>
-            <button class="primary-button" type="submit"><span>Kaydet</span><span aria-hidden="true">→</span></button>
+            <button class="primary-button" type="submit"><span>İsim vebiyografiyi kaydet</span><span aria-hidden="true">→</span></button>
           </div>
         </form>
+      </dialog>
+
+      <!-- Kullanıcı Profil Görüntüleme (Diğer kullanıcılar için) -->
+      <dialog id="user-profile-dialog" class="create-server-dialog user-profile-dialog" aria-labelledby="user-profile-title">
+        <button id="close-user-profile" class="dialog-close" type="button" aria-label="Kapat">×</button>
+        <div id="user-profile-banner" class="user-profile-banner" role="img" aria-label="Kullanıcı kapak fotoğrafı"></div>
+        <div class="user-profile-content">
+          <span id="user-profile-avatar" class="account-avatar user-profile-avatar"></span>
+          <div class="user-profile-info">
+            <h2 id="user-profile-name"></h2>
+            <p id="user-profile-bio" class="user-profile-bio"></p>
+            <p id="user-profile-joined" class="profile-joined-date"></p>
+          </div>
+          <div id="user-profile-actions" class="user-profile-actions"></div>
+        </div>
       </dialog>
 
       <section id="vc-announcement-widget" class="vc-announcement-widget" aria-label="Platform duyuruları" hidden>

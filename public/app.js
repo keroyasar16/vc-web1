@@ -60,6 +60,7 @@ const userSettingsDialog = document.querySelector("#user-settings-dialog");
 const userSettingsForm = document.querySelector("#user-settings-form");
 const profileEditDialog = document.querySelector("#profile-edit-dialog");
 const profileEditForm = document.querySelector("#profile-edit-form");
+const userProfileDialog = document.querySelector("#user-profile-dialog");
 const audioInputDevice = document.querySelector("#audio-input-device");
 const audioOutputDevice = document.querySelector("#audio-output-device");
 const audioInputVolume = document.querySelector("#audio-input-volume");
@@ -466,6 +467,12 @@ function renderFriends() {
       const avatar = document.createElement("span");
       avatar.className = `friend-avatar${friend.isOnline ? " is-online" : ""}`;
       setAvatar(avatar, friend);
+      avatar.style.cursor = "pointer";
+      avatar.title = `${friend.username} profilini görüntüle`;
+      avatar.addEventListener("click", (event) => {
+        event.stopPropagation();
+        showMemberProfile({ userId: friend.id, username: friend.username });
+      });
       const identity = document.createElement("div");
       identity.className = "friend-identity";
       const username = document.createElement("strong");
@@ -520,6 +527,12 @@ function renderFriends() {
       const avatar = document.createElement("span");
       avatar.className = "friend-avatar is-online";
       setAvatar(avatar, friend);
+      avatar.style.cursor = "pointer";
+      avatar.title = `${friend.username} profilini görüntüle`;
+      avatar.addEventListener("click", (event) => {
+        event.stopPropagation();
+        showMemberProfile({ userId: friend.id, username: friend.username });
+      });
       const name = document.createElement("strong");
       name.textContent = friend.username;
       const status = document.createElement("span");
@@ -556,6 +569,14 @@ function renderDirectMessagesSidebar() {
     const avatar = document.createElement("span");
     avatar.className = `friend-avatar${friend.isOnline && !friend.isGroup ? " is-online" : ""}`;
     setDmAvatar(avatar, friend);
+    avatar.style.cursor = "pointer";
+    avatar.title = `${friend.username} profilini görüntüle`;
+    avatar.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!friend.isGroup) {
+        showMemberProfile({ userId: friend.id, username: friend.username });
+      }
+    });
     const name = document.createElement("span");
     name.textContent = friend.username;
     button.append(avatar, name);
@@ -1147,6 +1168,12 @@ function appendDirectMessage(message) {
   article.dataset.fallbackName = message.name || "";
   const identity = resolveDirectMessageAuthor(message);
   setAvatar(avatar, identity);
+  avatar.style.cursor = "pointer";
+  avatar.title = `${identity.username} profilini görüntüle`;
+  avatar.addEventListener("click", (event) => {
+    event.stopPropagation();
+    showMemberProfile({ userId: message.senderId, username: identity.username });
+  });
   const content = document.createElement("div");
   content.className = "chat-message-content";
   const metadata = document.createElement("div");
@@ -1935,7 +1962,15 @@ function updateDmHeader() {
   const item = activeDirectMessage;
   if (!item) return;
   document.querySelector("#dm-title").textContent = item.username;
-  setDmAvatar(document.querySelector("#dm-avatar"), item);
+  const dmAvatar = document.querySelector("#dm-avatar");
+  setDmAvatar(dmAvatar, item);
+  dmAvatar.style.cursor = "pointer";
+  dmAvatar.title = `${item.username} profilini görüntüle`;
+  dmAvatar.onclick = () => {
+    if (!item.isGroup) {
+      showMemberProfile({ userId: item.id, username: item.username });
+    }
+  };
   document.querySelector("#dm-status").textContent = item.isGroup
     ? `${item.members?.length || 0} üye`
     : (item.isOnline ? "Çevrim içi" : "Özel mesaj");
@@ -1966,7 +2001,11 @@ function showAccount() {
   topbar.hidden = true;
   authOptions.hidden = true;
   document.querySelector("#account-name").textContent = accountUser.username;
-  setAvatar(document.querySelector("#account-avatar"), accountUser);
+  const accountAvatar = document.querySelector("#account-avatar");
+  setAvatar(accountAvatar, accountUser);
+  accountAvatar.style.cursor = "pointer";
+  accountAvatar.title = "Profilini görüntüle";
+  accountAvatar.onclick = () => showMemberProfile({ userId: accountUser.id, username: accountUser.username });
   document.querySelector("#open-user-settings").setAttribute("aria-label", `Kullanıcı ayarları: ${accountUser.username}`);
   displayName = accountUser.username;
   restoreIgnoredUsers();
@@ -2249,6 +2288,44 @@ document.querySelector("#profile-banner-remove").addEventListener("click", () =>
   profileBannerPreview.style.backgroundImage = "";
 });
 
+// Kapak fotoğrafını ayrı kaydet
+document.querySelector("#profile-banner-save").addEventListener("click", async () => {
+  const btn = document.querySelector("#profile-banner-save");
+  btn.disabled = true;
+  try {
+    const result = await apiRequest("/api/me/profile", {
+      method: "PATCH",
+      body: { banner: pendingProfileBanner },
+    });
+    accountUser = { ...accountUser, ...result.profile };
+    applyLiveProfile(result.profile);
+    showToast("Kapak fotoğrafı güncellendi");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Profil fotoğrafını ayrı kaydet
+document.querySelector("#profile-avatar-save").addEventListener("click", async () => {
+  const btn = document.querySelector("#profile-avatar-save");
+  btn.disabled = true;
+  try {
+    const result = await apiRequest("/api/me/profile", {
+      method: "PATCH",
+      body: { avatar: pendingProfileAvatar },
+    });
+    accountUser = { ...accountUser, ...result.profile };
+    applyLiveProfile(result.profile);
+    showToast("Profil fotoğrafı güncellendi");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 function openProfileEditor(profile) {
   profileAvatarInput.value = "";
   profileBannerInput.value = "";
@@ -2275,6 +2352,113 @@ document.querySelector("#cancel-profile-edit").addEventListener("click", () => p
 profileEditDialog.addEventListener("click", (event) => {
   if (event.target === profileEditDialog) profileEditDialog.close();
 });
+
+// Kullanıcı profil görüntüleme dialog handlers
+document.querySelector("#close-user-profile").addEventListener("click", () => userProfileDialog.close());
+userProfileDialog.addEventListener("click", (event) => {
+  if (event.target === userProfileDialog) userProfileDialog.close();
+});
+
+function openUserProfile(profile) {
+  const banner = document.querySelector("#user-profile-banner");
+  const avatar = document.querySelector("#user-profile-avatar");
+  const name = document.querySelector("#user-profile-name");
+  const bio = document.querySelector("#user-profile-bio");
+  const joined = document.querySelector("#user-profile-joined");
+  const actions = document.querySelector("#user-profile-actions");
+
+  if (profile.banner) {
+    banner.style.backgroundImage = `url("${profile.banner}")`;
+    banner.style.backgroundSize = "cover";
+    banner.style.backgroundPosition = "center";
+  } else {
+    banner.style.backgroundImage = "";
+  }
+  setAvatar(avatar, profile);
+  name.textContent = profile.username;
+  bio.textContent = profile.bio || "Biyografi yok";
+  joined.textContent = profile.createdAt ? `Katılma: ${new Date(profile.createdAt).toLocaleDateString("tr-TR", { year: "numeric", month: "long", day: "numeric" })}` : "";
+
+  // Butonları temizle ve yeniden oluştur
+  actions.innerHTML = "";
+  if (profile.id !== accountUser?.id) {
+    // Arkadaş ekle / Mesaj gönder butonları
+    const isFriend = friendData.friends.some((f) => f.id === profile.id);
+    const hasOutgoing = friendData.outgoingRequests.some((r) => r.user.id === profile.id);
+    const hasIncoming = friendData.incomingRequests.some((r) => r.user.id === profile.id);
+
+    if (isFriend) {
+      const dmBtn = document.createElement("button");
+      dmBtn.className = "primary-button";
+      dmBtn.innerHTML = '<span>Mesaj gönder</span><span aria-hidden="true">→</span>';
+      dmBtn.addEventListener("click", () => {
+        userProfileDialog.close();
+        openDirectMessage(profile.id);
+      });
+      actions.appendChild(dmBtn);
+    } else if (hasOutgoing) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.className = "dialog-cancel";
+      cancelBtn.textContent = "İsteği geri al";
+      cancelBtn.addEventListener("click", async () => {
+        try {
+          await apiRequest(`/api/friends/request/${profile.id}`, { method: "DELETE" });
+          friendData.outgoingRequests = friendData.outgoingRequests.filter((r) => r.user.id !== profile.id);
+          showToast("Arkadaşlık isteği geri alındı");
+          userProfileDialog.close();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      actions.appendChild(cancelBtn);
+    } else if (hasIncoming) {
+      const acceptBtn = document.createElement("button");
+      acceptBtn.className = "primary-button";
+      acceptBtn.innerHTML = '<span>Kabul et</span><span aria-hidden="true">→</span>';
+      acceptBtn.addEventListener("click", async () => {
+        try {
+          await apiRequest(`/api/friends/request/${profile.id}`, { method: "POST" });
+          friendData.incomingRequests = friendData.incomingRequests.filter((r) => r.user.id !== profile.id);
+          showToast("Arkadaşlık isteği kabul edildi");
+          userProfileDialog.close();
+          loadFriends();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      const declineBtn = document.createElement("button");
+      declineBtn.className = "dialog-cancel";
+      declineBtn.textContent = "Reddet";
+      declineBtn.addEventListener("click", async () => {
+        try {
+          await apiRequest(`/api/friends/request/${profile.id}`, { method: "DELETE" });
+          friendData.incomingRequests = friendData.incomingRequests.filter((r) => r.user.id !== profile.id);
+          showToast("Arkadaşlık isteği reddedildi");
+          userProfileDialog.close();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      actions.append(acceptBtn, declineBtn);
+    } else {
+      const addBtn = document.createElement("button");
+      addBtn.className = "primary-button";
+      addBtn.innerHTML = '<span>Arkadaş ekle</span><span aria-hidden="true">→</span>';
+      addBtn.addEventListener("click", async () => {
+        try {
+          await apiRequest("/api/friends/request", { method: "POST", body: { userId: profile.id } });
+          showToast("Arkadaşlık isteği gönderildi");
+          userProfileDialog.close();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      actions.appendChild(addBtn);
+    }
+  }
+  userProfileDialog.showModal();
+}
+
 profileEditForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const submitButton = profileEditForm.querySelector('button[type="submit"]');
@@ -4081,7 +4265,16 @@ function renderChannelParticipants(list, server, channel) {
 
     const avatar = document.createElement("span");
     avatar.className = "channel-participant-avatar";
-    setAvatar(avatar, member.avatar ? { avatar: member.avatar, username: name } : serverMembers.find((user) => user.id === member.id) || { username: name });
+    const participantUser = member.avatar ? { avatar: member.avatar, username: name, id: member.id } : serverMembers.find((user) => user.id === member.id) || { username: name, id: member.id };
+    setAvatar(avatar, participantUser);
+    avatar.style.cursor = "pointer";
+    avatar.title = `${name} profilini görüntüle`;
+    avatar.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (participantUser.id && participantUser.id !== accountUser?.id) {
+        showMemberProfile({ userId: participantUser.id, username: participantUser.username });
+      }
+    });
     const participantName = document.createElement("span");
     participantName.className = "channel-participant-name";
     participantName.textContent = name;
@@ -4691,7 +4884,7 @@ function closeMemberContextMenu() {
 }
 
 async function showMemberProfile(target) {
-  let profile = { username: target.username, bio: "", createdAt: null };
+  let profile = { username: target.username, bio: "", createdAt: null, banner: "" };
   let canMessage = false;
   const isSelf = target.userId === accountUser?.id;
   if (target.userId) {
@@ -4708,117 +4901,118 @@ async function showMemberProfile(target) {
       return;
     }
   }
-  if (!profileDialog) {
-    profileDialog = document.createElement("dialog");
-    profileDialog.className = "create-server-dialog member-profile-dialog";
-    profileDialog.setAttribute("aria-labelledby", "member-profile-title");
-    profileDialog.addEventListener("click", (event) => {
-      if (event.target === profileDialog) profileDialog.close();
-    });
-    document.body.append(profileDialog);
+  // Use the new static userProfileDialog
+  const banner = document.querySelector("#user-profile-banner");
+  const avatar = document.querySelector("#user-profile-avatar");
+  const name = document.querySelector("#user-profile-name");
+  const bio = document.querySelector("#user-profile-bio");
+  const joined = document.querySelector("#user-profile-joined");
+  const actions = document.querySelector("#user-profile-actions");
+
+  if (profile.banner) {
+    banner.style.backgroundImage = `url("${profile.banner}")`;
+    banner.style.backgroundSize = "cover";
+    banner.style.backgroundPosition = "center";
+  } else {
+    banner.style.backgroundImage = "";
   }
-  profileDialog.replaceChildren();
-  const closeButton = document.createElement("button");
-  closeButton.type = "button";
-  closeButton.className = "dialog-close";
-  closeButton.setAttribute("aria-label", "Kapat");
-  closeButton.textContent = "×";
-  closeButton.addEventListener("click", () => profileDialog.close());
-  const banner = document.createElement("div");
-  banner.className = "member-profile-banner";
-  const identity = document.createElement("div");
-  identity.className = "member-profile-identity";
-  const avatar = document.createElement("span");
-  avatar.className = "server-member-avatar";
-  avatar.classList.add("member-profile-avatar");
   setAvatar(avatar, profile);
-  const title = document.createElement("h2");
-  title.id = "member-profile-title";
-  title.textContent = profile.username;
-  const status = document.createElement("p");
-  status.className = "member-profile-status";
-  const member = serverMembers.find((item) => item.id === target.userId);
-  status.textContent = member?.isOnline ? "Çevrim içi" : target.userId ? "Çevrim dışı" : "Misafir";
-  status.classList.toggle("is-online", member?.isOnline === true);
-  identity.append(title, status);
-  const header = document.createElement("div");
-  header.className = "member-profile-header";
-  header.append(banner, avatar, identity);
-  const bioTitle = document.createElement("h3");
-  bioTitle.className = "profile-section-title";
-  bioTitle.textContent = "Biyografi";
-  const bio = document.createElement("p");
-  bio.className = "profile-bio";
-  bio.textContent = profile.bio || "Henüz biyografi eklenmemiş.";
-  const joinedTitle = document.createElement("h3");
-  joinedTitle.className = "profile-section-title";
-  joinedTitle.textContent = "Şu tarihten beri üye";
-  const joined = document.createElement("p");
-  joined.className = "profile-joined-date";
-  joined.textContent = formatMemberDate(profile.createdAt);
-  profileDialog.append(closeButton, header, bioTitle, bio, joinedTitle, joined);
-  if (target.server?.name && target.isServerMember) {
-    const sharedServerTitle = document.createElement("h3");
-    sharedServerTitle.className = "profile-section-title";
-    sharedServerTitle.textContent = "Ortak sunucu";
-    const sharedServer = document.createElement("div");
-    sharedServer.className = "member-profile-server";
-    sharedServer.textContent = target.server.name;
-    profileDialog.append(sharedServerTitle, sharedServer);
-  }
-  if (accountUser && target.userId && !isSelf) {
-    const messageForm = document.createElement("form");
-    messageForm.className = "member-profile-message-form";
-    const messageInput = document.createElement("input");
-    messageInput.type = "text";
-    messageInput.maxLength = 2000;
-    messageInput.placeholder = `@${profile.username} kullanıcısına mesaj...`;
-    messageInput.setAttribute("aria-label", `${profile.username} kullanıcısına mesaj gönder`);
-    messageInput.disabled = !canMessage;
-    const messageButton = document.createElement("button");
-    messageButton.type = "submit";
-    messageButton.textContent = "Gönder";
-    messageButton.disabled = !canMessage;
-    messageForm.append(messageInput, messageButton);
-    if (!canMessage) {
-      const messageHint = document.createElement("p");
-      messageHint.className = "member-profile-message-hint";
-      messageHint.textContent = friendData.blockedUserIds.includes(target.userId)
-        ? "Engellediğin bu kullanıcıya mesaj gönderemezsin."
-        : "Bu kullanıcı arkadaş olmayanlardan mesaj kabul etmiyor.";
-      profileDialog.append(messageForm, messageHint);
-    } else {
-      profileDialog.append(messageForm);
-    }
-    messageForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const text = messageInput.value.trim();
-      if (!text) {
-        messageInput.focus();
-        return;
-      }
-      profileDialog.close();
-      openDirectMessage({
-        ...target,
-        id: target.userId,
-        username: profile.username,
-        isOnline: member?.isOnline === true,
-        canMessage,
-      }, text);
-    });
-  }
+  name.textContent = profile.username;
+  bio.textContent = profile.bio || "Biyografi yok";
+  joined.textContent = profile.createdAt ? `Katılma: ${new Date(profile.createdAt).toLocaleDateString("tr-TR", { year: "numeric", month: "long", day: "numeric" })}` : "";
+
+  // Butonları temizle ve yeniden oluştur
+  actions.innerHTML = "";
   if (isSelf) {
-    const edit = document.createElement("button");
-    edit.type = "button";
-    edit.className = "settings-secondary-button";
-    edit.textContent = "Profili düzenle";
-    edit.addEventListener("click", () => {
-      profileDialog.close();
+    const editBtn = document.createElement("button");
+    editBtn.className = "settings-secondary-button";
+    editBtn.textContent = "Profili düzenle";
+    editBtn.addEventListener("click", () => {
+      userProfileDialog.close();
       openProfileEditor({ ...profile, email: accountUser.email });
     });
-    profileDialog.append(edit);
+    actions.appendChild(editBtn);
+  } else if (accountUser && target.userId) {
+    const isFriend = friendData.friends.some((f) => f.id === target.userId);
+    const hasOutgoing = friendData.outgoingRequests.some((r) => r.user.id === target.userId);
+    const hasIncoming = friendData.incomingRequests.some((r) => r.user.id === target.userId);
+
+    if (isFriend) {
+      const dmBtn = document.createElement("button");
+      dmBtn.className = "primary-button";
+      dmBtn.innerHTML = '<span>Mesaj gönder</span><span aria-hidden="true">→</span>';
+      dmBtn.addEventListener("click", () => {
+        userProfileDialog.close();
+        openDirectMessage({
+          ...target,
+          id: target.userId,
+          username: profile.username,
+          isOnline: serverMembers.some((m) => m.id === target.userId && m.isOnline),
+          canMessage,
+        });
+      });
+      actions.appendChild(dmBtn);
+    } else if (hasOutgoing) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.className = "dialog-cancel";
+      cancelBtn.textContent = "İsteği geri al";
+      cancelBtn.addEventListener("click", async () => {
+        try {
+          await apiRequest(`/api/friends/request/${target.userId}`, { method: "DELETE" });
+          friendData.outgoingRequests = friendData.outgoingRequests.filter((r) => r.user.id !== target.userId);
+          showToast("Arkadaşlık isteği geri alındı");
+          userProfileDialog.close();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      actions.appendChild(cancelBtn);
+    } else if (hasIncoming) {
+      const acceptBtn = document.createElement("button");
+      acceptBtn.className = "primary-button";
+      acceptBtn.innerHTML = '<span>Kabul et</span><span aria-hidden="true">→</span>';
+      acceptBtn.addEventListener("click", async () => {
+        try {
+          await apiRequest(`/api/friends/request/${target.userId}`, { method: "POST" });
+          friendData.incomingRequests = friendData.incomingRequests.filter((r) => r.user.id !== target.userId);
+          showToast("Arkadaşlık isteği kabul edildi");
+          userProfileDialog.close();
+          loadFriends();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      const declineBtn = document.createElement("button");
+      declineBtn.className = "dialog-cancel";
+      declineBtn.textContent = "Reddet";
+      declineBtn.addEventListener("click", async () => {
+        try {
+          await apiRequest(`/api/friends/request/${target.userId}`, { method: "DELETE" });
+          friendData.incomingRequests = friendData.incomingRequests.filter((r) => r.user.id !== target.userId);
+          showToast("Arkadaşlık isteği reddedildi");
+          userProfileDialog.close();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      actions.append(acceptBtn, declineBtn);
+    } else {
+      const addBtn = document.createElement("button");
+      addBtn.className = "primary-button";
+      addBtn.innerHTML = '<span>Arkadaş ekle</span><span aria-hidden="true">→</span>';
+      addBtn.addEventListener("click", async () => {
+        try {
+          await apiRequest("/api/friends/request", { method: "POST", body: { userId: target.userId } });
+          showToast("Arkadaşlık isteği gönderildi");
+          userProfileDialog.close();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      actions.appendChild(addBtn);
+    }
   }
-  profileDialog.showModal();
+  userProfileDialog.showModal();
 }
 
 function getMemberContextTarget(element) {
@@ -6632,6 +6826,14 @@ function renderParticipant(id, name, stream) {
     (voiceParticipant?.avatar ? voiceParticipant : serverMembers.find((member) => member.id === voiceParticipant?.id)) ||
     (dmCall ? dmCallUserByName(name) : undefined);
   setAvatar(participantAvatar, participantUser || { username: name });
+  participantAvatar.style.cursor = "pointer";
+  participantAvatar.title = `${name} profilini görüntüle`;
+  participantAvatar.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (participantUser?.id && participantUser.id !== accountUser?.id) {
+      showMemberProfile({ userId: participantUser.id, username: participantUser.username });
+    }
+  });
   const nameLabel = card.querySelector(".participant-name");
   const participantName = document.createElement("span");
   participantName.textContent = name;
