@@ -1,0 +1,121 @@
+'use client'
+
+import * as React from 'react'
+import { cn } from '@/lib/utils'
+import { X, ChevronDown } from 'lucide-react'
+
+interface DropdownMenuProps {
+  children: React.ReactNode
+  trigger: React.ReactNode
+  align?: 'start' | 'end' | 'center'
+  sideOffset?: number
+}
+
+interface DropdownMenuItemProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  icon?: React.ReactNode
+  shortcut?: string
+  destructive?: boolean
+  inset?: boolean
+}
+
+const DropdownMenu = ({ children, trigger, align = 'end', sideOffset = 4 }: DropdownMenuProps) => {
+  const [open, setOpen] = React.useState(false)
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (triggerRef.current?.contains(event.target as Node)) return
+      if (contentRef.current?.contains(event.target as Node)) return
+      setOpen(false)
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') setOpen(false)
+  }
+
+  return (
+    <div className="relative inline-block">
+      <div ref={triggerRef} onClick={() => setOpen(!open)} className="inline-block">
+        {trigger}
+      </div>
+
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div
+            ref={contentRef}
+            className={cn(
+              'z-50 min-w-[12rem] origin-top-right rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95 duration-100',
+              align === 'end' && 'right-0',
+              align === 'start' && 'left-0',
+              align === 'center' && 'left-1/2 -translate-x-1/2'
+            )}
+            style={{ marginTop: sideOffset }}
+            onKeyDown={handleKeyDown}
+          >
+            {React.Children.map(children, child => {
+              if (!React.isValidElement(child)) return child
+              return React.cloneElement(child as React.ReactElement, {
+                onClick: () => {
+                  setOpen(false)
+                  ;(child.props as DropdownMenuItemProps).onClick?.()
+                },
+              })
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+const DropdownMenuItem = React.forwardRef<HTMLButtonElement, DropdownMenuItemProps>(
+  ({ className, icon, shortcut, destructive, inset, children, ...props }, ref) => (
+    <button
+      ref={ref}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none transition-colors',
+        'hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground',
+        destructive && 'text-destructive hover:bg-destructive/10 focus:bg-destructive/10',
+        inset && 'pl-8',
+        className
+      )}
+      {...props}
+    >
+      {icon && <span className="h-4 w-4 flex-shrink-0">{icon}</span>}
+      <span className="flex-1 text-left">{children}</span>
+      {shortcut && <span className="text-xs text-muted-foreground">{shortcut}</span>}
+    </button>
+  )
+)
+DropdownMenuItem.displayName = 'DropdownMenuItem'
+
+const DropdownMenuSeparator = () => (
+  <div className="h-px bg-border my-1" />
+)
+
+const DropdownMenuLabel = ({ children, className }: { children: React.ReactNode; className?: string }) => (
+  <div className={cn('px-2 py-1.5 text-sm font-semibold text-muted-foreground', className)}>
+    {children}
+  </div>
+)
+
+const DropdownMenuTrigger = ({ children, className, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button
+    className={cn(
+      'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground',
+      className
+    )}
+    {...props}
+  >
+    {children}
+    <ChevronDown className="h-4 w-4" />
+  </button>
+)
+
+export { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel }

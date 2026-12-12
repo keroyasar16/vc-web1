@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # VC Admin Panel
+  panel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vc-admin-panel
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - NEXT_PUBLIC_APP_URL=https://panel.vcchats.com
+      - NEXTAUTH_URL=https://panel.vcchats.com
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - ADMIN_EMAILS=${ADMIN_EMAILS}
+      - VC_SERVER_URL=http://host.docker.internal:3000
+      - VC_STORE_PATH=/app/../data/store.json
+      - VC_WS_URL=ws://host.docker.internal:3000
+    volumes:
+      - ./logs:/home/ubuntu/logs
+      # Mount VC server's data directory for store.json access
+      - ../data:/app/../data:ro
+    networks:
+      - vc-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Optional: Nginx reverse proxy (if not using host nginx)
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: vc-panel-nginx
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+  #     - ./ssl:/etc/nginx/ssl:ro
+  #   depends_on:
+  #     - panel
+  #   networks:
+  #     - vc-network
+
+networks:
+  vc-network:
+    external: true
+    name: vc-network
+
+# Usage:
+# 1. Create .env file with required variables
+# 2. Create external network: docker network create vc-network
+# 3. Run: docker-compose up -d
+# 4. Check logs: docker-compose logs -f panel

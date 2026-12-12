@@ -1,0 +1,570 @@
+import fs from 'fs/promises'
+import path from 'path'
+import { VCStore, VCUser, VCServer, VCChannel, VCRole, VCMessage, VCBan, VCReport, VCAppeal, VCAnnouncement, VCAuditLog, VCFriendRequest, VCNotification, VCDirectMessage, VCGroupDM } from '@/types'
+
+// Server-side only: direct file access to store.json
+// Client-side: API routes that proxy to server
+
+const STORE_PATH = process.env.VC_STORE_PATH || path.join(process.cwd(), '..', 'data', 'store.json')
+const VC_SERVER_URL = process.env.VC_SERVER_URL || 'http://localhost:3000'
+
+let storeCache: VCStore | null = null
+let cacheTimestamp = 0
+const CACHE_TTL = 5000 // 5 seconds
+
+async function loadStore(force = false): Promise<VCStore> {
+  const now = Date.now()
+  if (!force && storeCache && now - cacheTimestamp < CACHE_TTL) {
+    return storeCache
+  }
+
+  try {
+    const data = await fs.readFile(STORE_PATH, 'utf-8')
+    storeCache = JSON.parse(data)
+    cacheTimestamp = now
+    return storeCache
+  } catch (error) {
+    console.error('[VC-API] Failed to load store:', error)
+    // Return empty store structure
+    return {
+      users: [],
+      servers: [],
+      sessions: [],
+      messages: [],
+      directMessages: [],
+      groupDms: [],
+      notifications: [],
+      friendRequests: [],
+      passwordResets: [],
+      control: {
+        bans: [],
+        audit: [],
+        reports: [],
+        appeals: [],
+        announcements: [],
+        emergency: { registration: false, serverCreation: false },
+        ipEvents: [],
+        ipBlocks: [],
+      },
+    }
+  }
+}
+
+function saveStore(store: VCStore): void {
+  storeCache = store
+  cacheTimestamp = Date.now()
+  // Note: Actual file write should go through VC server's atomic writer
+  // This is read-only for the panel
+}
+
+// ==================== USER QUERIES ====================
+
+export async function getUsers(): Promise<VCUser[]> {
+  const store = await loadStore()
+  return store.users.map(user => ({
+    ...user,
+    password: undefined, // Never expose password hash
+  }))
+}
+
+export async function getUserById(id: string): Promise<VCUser | null> {
+  const store = await loadStore()
+  const user = store.users.find(u => u.id === id)
+  if (!user) return null
+  const { password, ...safeUser } = user
+  return safeUser
+}
+
+export async function getUserByEmail(email: string): Promise<VCUser | null> {
+  const store = await loadStore()
+  const user = store.users.find(u => u.email.toLowerCase() === email.toLowerCase())
+  if (!user) return null
+  const { password, ...safeUser } = user
+  return safeUser
+}
+
+export async function getUsersPaginated(
+  page = 0,
+  pageSize = 20,
+  search?: string,
+  sortBy = 'createdAt',
+  sortDesc = true
+): Promise<{ users: VCUser[]; total: number }> {
+  const store = await loadStore()
+  let users = store.users.map(({ password, ...u }) => u)
+
+  if (search) {
+    const s = search.toLowerCase()
+    users = users.filter(u =>
+      u.username.toLowerCase().includes(s) ||
+      u.displayName.toLowerCase().includes(s) ||
+      u.email.toLowerCase().includes(s)
+    )
+  }
+
+  users.sort((a, b) => {
+    const aVal = a[sortBy as keyof VCUser]
+    const bVal = b[sortBy as keyof VCUser]
+    if (aVal < bVal) return sortDesc ? 1 : -1
+    if (aVal > bVal) return sortDesc ? -1 : 1
+    return 0
+  })
+
+  const total = users.length
+  const start = page * pageSize
+  return { users: users.slice(start, start + pageSize), total }
+}
+
+export async function getOnlineUsers(): Promise<VCUser[]> {
+  const store = await loadStore()
+  const sessionUserIds = new Set(store.sessions.map(s => s.userId))
+  return store.users
+    .filter(u => sessionUserIds.has(u.id))
+    .map(({ password, ...u }) => u)
+}
+
+// ==================== SERVER QUERIES ====================
+
+export async function getServers(): Promise<VCServer[]> {
+  const store = await loadStore()
+  return store.servers
+}
+
+export async function getServerById(id: string): Promise<VCServer | null> {
+  const store = await loadStore()
+  return store.servers.find(s => s.id === id) || null
+}
+
+export async function getServersPaginated(
+  page = 0,
+  pageSize = 20,
+  search?: string
+): Promise<{ servers: VCServer[]; total: number }> {
+  const store = await loadStore()
+  let servers = store.servers
+
+  if (search) {
+    const s = search.toLowerCase()
+    servers = servers.filter(s =>
+      s.name.toLowerCase().includes(s) ||
+      s.description.toLowerCase().includes(s) ||
+      s.ownerId.toLowerCase().includes(s)
+    )
+  }
+
+  servers.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+
+  const total = servers.length
+  const start = page * pageSize
+  return { servers: servers.slice(start, start + pageSize), total }
+}
+
+export async function getServerChannels(serverId: string): Promise<VCChannel[]> {
+  const server = await getServerById(serverId)
+  return server?.channels || []
+}
+
+export async function getServerRoles(serverId: string): Promise<VCRole[]> {
+  const server = await getServerById(serverId)
+  return server?.roles || []
+}
+
+export async function getServerMembers(serverId: string): Promise<Array<VCUser & { member: VCServer['members'][string] }>> {
+  const store = await loadStore()
+  const server = store.servers.find(s => s.id === serverId)
+  if (!server) return []
+
+  const users = store.users.filter(u => server.members[u.id])
+  return users.map(({ password, ...user }) => ({
+    ...user,
+    member: server.members[user.id]!,
+  }))
+}
+
+// ==================== MODERATION QUERIES ====================
+
+export async function getBans(serverId?: string): Promise<VCBan[]> {
+  const store = await loadStore()
+  if (!store.control) return []
+  let bans = store.control.bans
+  if (serverId) {
+    bans = bans.filter(b => b.serverId === serverId)
+  }
+  return bans.filter(b => b.active)
+}
+
+export async function getReports(status?: string): Promise<VCReport[]> {
+  const store = await loadStore()
+  if (!store.control) return []
+  let reports = store.control.reports
+  if (status) {
+    reports = reports.filter(r => r.status === status)
+  }
+  return reports.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+}
+
+export async function getAppeals(status?: string): Promise<VCAppeal[]> {
+  const store = await loadStore()
+  if (!store.control) return []
+  let appeals = store.control.appeals
+  if (status) {
+    appeals = appeals.filter(a => a.status === status)
+  }
+  return appeals.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+}
+
+export async function getAnnouncements(): Promise<VCAnnouncement[]> {
+  const store = await loadStore()
+  if (!store.control) return []
+  return store.control.announcements
+    .filter(a => a.published)
+    .sort((a, b) => new Date(b.publishedAt || b.createdAt).getTime() - new Date(a.publishedAt || a.createdAt).getTime())
+}
+
+export async function getAuditLogs(serverId?: string, limit = 100): Promise<VCAuditLog[]> {
+  const store = await loadStore()
+  if (!store.control) return []
+  let logs = store.control.audit
+  if (serverId) {
+    logs = logs.filter(l => l.serverId === serverId)
+  }
+  return logs
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, limit)
+}
+
+export async function getIpBlocks(): Promise<import('@/types').VCIpBlock[]> {
+  const store = await loadStore()
+  if (!store.control) return []
+  return store.control.ipBlocks.filter(b => b.active)
+}
+
+// ==================== MESSAGING QUERIES ====================
+
+export async function getMessages(channelId: string, limit = 50): Promise<VCMessage[]> {
+  const store = await loadStore()
+  return store.messages
+    .filter(m => m.channelId === channelId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, limit)
+}
+
+export async function getDirectMessages(userId1: string, userId2: string): Promise<VCDirectMessage | null> {
+  const store = await loadStore()
+  return store.directMessages.find(dm =>
+    dm.participants.includes(userId1) && dm.participants.includes(userId2)
+  ) || null
+}
+
+export async function getGroupDms(userId: string): Promise<VCGroupDM[]> {
+  const store = await loadStore()
+  return store.groupDms.filter(gdm => gdm.participants.includes(userId))
+}
+
+// ==================== NOTIFICATIONS ====================
+
+export async function getNotifications(userId: string, unreadOnly = false): Promise<VCNotification[]> {
+  const store = await loadStore()
+  let notifications = store.notifications.filter(n => n.userId === userId)
+  if (unreadOnly) {
+    notifications = notifications.filter(n => !n.read)
+  }
+  return notifications.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+}
+
+// ==================== FRIEND REQUESTS ====================
+
+export async function getFriendRequests(userId: string): Promise<VCFriendRequest[]> {
+  const store = await loadStore()
+  return store.friendRequests.filter(fr =>
+    fr.fromUserId === userId || fr.toUserId === userId
+  )
+}
+
+// ==================== STATS ====================
+
+export async function getDashboardStats(): Promise<import('@/types').DashboardStats> {
+  const store = await loadStore()
+  const now = Date.now()
+  const dayMs = 24 * 60 * 60 * 1000
+
+  const sessionUserIds = new Set(store.sessions.map(s => s.userId))
+  const onlineUsers = store.users.filter(u => sessionUserIds.has(u.id)).length
+
+  const recentUsers = store.users.filter(u => now - new Date(u.createdAt).getTime() < dayMs).length
+  const recentServers = store.servers.filter(s => now - new Date(s.createdAt).getTime() < dayMs).length
+  const recentMessages = store.messages.filter(m => now - new Date(m.createdAt).getTime() < dayMs).length
+
+  const activeBans = store.control?.bans.filter(b => b.active && (!b.expiresAt || new Date(b.expiresAt).getTime() > now)).length || 0
+  const pendingReports = store.control?.reports.filter(r => r.status === 'pending').length || 0
+  const pendingAppeals = store.control?.appeals.filter(a => a.status === 'pending').length || 0
+
+  // Estimate storage (rough calculation)
+  const storeSize = JSON.stringify(store).length
+
+  return {
+    totalUsers: store.users.length,
+    totalServers: store.servers.length,
+    totalChannels: store.servers.reduce((acc, s) => acc + s.channels.length, 0),
+    onlineUsers,
+    activeVoiceConnections: 0, // Would need WebSocket connection to get real-time
+    messagesLast24h: recentMessages,
+    newUsersLast24h: recentUsers,
+    newServersLast24h: recentServers,
+    bansActive: activeBans,
+    reportsPending: pendingReports,
+    appealsPending: pendingAppeals,
+    storageUsed: storeSize,
+    uptime: process.uptime(),
+  }
+}
+
+export async function getUserGrowthData(days = 30): Promise<Array<{ date: string; count: number }>> {
+  const store = await loadStore()
+  const now = Date.now()
+  const dayMs = 24 * 60 * 60 * 1000
+  const data: Array<{ date: string; count: number }> = []
+
+  for (let i = days - 1; i >= 0; i--) {
+    const dayStart = now - i * dayMs
+    const dayEnd = dayStart + dayMs
+    const count = store.users.filter(u => {
+      const created = new Date(u.createdAt).getTime()
+      return created >= dayStart && created < dayEnd
+    }).length
+    data.push({
+      date: new Date(dayStart).toISOString().split('T')[0],
+      count,
+    })
+  }
+  return data
+}
+
+export async function getServerGrowthData(days = 30): Promise<Array<{ date: string; count: number }>> {
+  const store = await loadStore()
+  const now = Date.now()
+  const dayMs = 24 * 60 * 60 * 1000
+  const data: Array<{ date: string; count: number }> = []
+
+  for (let i = days - 1; i >= 0; i--) {
+    const dayStart = now - i * dayMs
+    const dayEnd = dayStart + dayMs
+    const count = store.servers.filter(s => {
+      const created = new Date(s.createdAt).getTime()
+      return created >= dayStart && created < dayEnd
+    }).length
+    data.push({
+      date: new Date(dayStart).toISOString().split('T')[0],
+      count,
+    })
+  }
+  return data
+}
+
+export async function getMessageActivityData(days = 30): Promise<Array<{ date: string; count: number }>> {
+  const store = await loadStore()
+  const now = Date.now()
+  const dayMs = 24 * 60 * 60 * 1000
+  const data: Array<{ date: string; count: number }> = []
+
+  for (let i = days - 1; i >= 0; i--) {
+    const dayStart = now - i * dayMs
+    const dayEnd = dayStart + dayMs
+    const count = store.messages.filter(m => {
+      const created = new Date(m.createdAt).getTime()
+      return created >= dayStart && created < dayEnd
+    }).length
+    data.push({
+      date: new Date(dayStart).toISOString().split('T')[0],
+      count,
+    })
+  }
+  return data
+}
+
+// ==================== REAL-TIME (WebSocket) ====================
+
+export interface VCWebSocketEvent {
+  type: string
+  data: unknown
+  timestamp: string
+}
+
+type WSHandler = (event: VCWebSocketEvent) => void
+
+let ws: WebSocket | null = null
+let wsHandlers: WSHandler[] = []
+let wsReconnectAttempts = 0
+const MAX_RECONNECT_ATTEMPTS = 10
+const WS_URL = process.env.VC_WS_URL || 'ws://localhost:3000'
+
+export function connectWebSocket(): WebSocket | null {
+  if (ws?.readyState === WebSocket.OPEN) return ws
+
+  try {
+    ws = new WebSocket(WS_URL)
+
+    ws.onopen = () => {
+      console.log('[VC-WS] Connected')
+      wsReconnectAttempts = 0
+    }
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data)
+        wsHandlers.forEach(handler => handler(data))
+      } catch (e) {
+        console.error('[VC-WS] Parse error:', e)
+      }
+    }
+
+    ws.onclose = () => {
+      console.log('[VC-WS] Disconnected')
+      if (wsReconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+        wsReconnectAttempts++
+        setTimeout(connectWebSocket, Math.min(1000 * 2 ** wsReconnectAttempts, 30000))
+      }
+    }
+
+    ws.onerror = (error) => {
+      console.error('[VC-WS] Error:', error)
+    }
+
+    return ws
+  } catch (error) {
+    console.error('[VC-WS] Connection failed:', error)
+    return null
+  }
+}
+
+export function onWebSocketEvent(handler: WSHandler): () => void {
+  wsHandlers.push(handler)
+  return () => {
+    wsHandlers = wsHandlers.filter(h => h !== handler)
+  }
+}
+
+export function disconnectWebSocket(): void {
+  if (ws) {
+    ws.close()
+    ws = null
+  }
+}
+
+// ==================== SERVER ACTIONS (require VC server API) ====================
+
+// These would call the VC server's HTTP API endpoints
+// For now, they're placeholders - actual implementation depends on VC server's API
+
+export async function banUser(
+  userId: string,
+  serverId: string | undefined,
+  moderatorId: string,
+  reason: string,
+  expiresAt?: string
+): Promise<{ success: boolean; ban?: VCBan; error?: string }> {
+  // TODO: Call VC server API
+  console.log('[VC-API] banUser:', { userId, serverId, moderatorId, reason, expiresAt })
+  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+}
+
+export async function unbanUser(banId: string, moderatorId: string): Promise<{ success: boolean; error?: string }> {
+  console.log('[VC-API] unbanUser:', { banId, moderatorId })
+  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+}
+
+export async function resolveReport(reportId: string, moderatorId: string, status: 'resolved' | 'dismissed', note?: string): Promise<{ success: boolean; error?: string }> {
+  console.log('[VC-API] resolveReport:', { reportId, moderatorId, status, note })
+  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+}
+
+export async function resolveAppeal(appealId: string, moderatorId: string, status: 'approved' | 'denied', note?: string): Promise<{ success: boolean; error?: string }> {
+  console.log('[VC-API] resolveAppeal:', { appealId, moderatorId, status, note })
+  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+}
+
+export async function createAnnouncement(
+  title: string,
+  content: string,
+  authorId: string,
+  target: 'global' | 'server' | 'user',
+  targetId?: string,
+  priority: 'low' | 'normal' | 'high' | 'critical' = 'normal'
+): Promise<{ success: boolean; announcement?: VCAnnouncement; error?: string }> {
+  console.log('[VC-API] createAnnouncement:', { title, content, authorId, target, targetId, priority })
+  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+}
+
+export async function blockIp(ip: string, moderatorId: string, reason: string, expiresAt?: string): Promise<{ success: boolean; error?: string }> {
+  console.log('[VC-API] blockIp:', { ip, moderatorId, reason, expiresAt })
+  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+}
+
+export async function unblockIp(ip: string, moderatorId: string): Promise<{ success: boolean; error?: string }> {
+  console.log('[VC-API] unblockIp:', { ip, moderatorId })
+  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+}
+
+export async function toggleEmergencyMode(type: 'registration' | 'serverCreation', enabled: boolean, moderatorId: string): Promise<{ success: boolean; error?: string }> {
+  console.log('[VC-API] toggleEmergencyMode:', { type, enabled, moderatorId })
+  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+}
+
+// ==================== EXPORT ALL ====================
+
+export const vcApi = {
+  // Users
+  getUsers,
+  getUserById,
+  getUserByEmail,
+  getUsersPaginated,
+  getOnlineUsers,
+
+  // Servers
+  getServers,
+  getServerById,
+  getServersPaginated,
+  getServerChannels,
+  getServerRoles,
+  getServerMembers,
+
+  // Moderation
+  getBans,
+  getReports,
+  getAppeals,
+  getAnnouncements,
+  getAuditLogs,
+  getIpBlocks,
+
+  // Messaging
+  getMessages,
+  getDirectMessages,
+  getGroupDms,
+
+  // Notifications
+  getNotifications,
+
+  // Friends
+  getFriendRequests,
+
+  // Stats
+  getDashboardStats,
+  getUserGrowthData,
+  getServerGrowthData,
+  getMessageActivityData,
+
+  // Real-time
+  connectWebSocket,
+  onWebSocketEvent,
+  disconnectWebSocket,
+
+  // Actions
+  banUser,
+  unbanUser,
+  resolveReport,
+  resolveAppeal,
+  createAnnouncement,
+  blockIp,
+  unblockIp,
+  toggleEmergencyMode,
+}
