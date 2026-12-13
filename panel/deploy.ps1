@@ -96,7 +96,7 @@ Write-Info "PM2 sürümü: $pm2Version"
 
 # Install dependencies
 Write-Step "Bağımlılıklar yükleniyor..."
-npm ci --only=production
+npm ci --production
 if ($LASTEXITCODE -ne 0) {
     Write-ErrorMsg "Bağımlılık yükleme başarısız!"
     exit 1
@@ -108,6 +108,16 @@ npm run build
 if ($LASTEXITCODE -ne 0) {
     Write-ErrorMsg "Derleme başarısız!"
     exit 1
+}
+
+# Copy static files for standalone output
+Write-Step "Standalone dosyalar kopyalanıyor..."
+$standaloneDir = Join-Path $PanelPath ".next\standalone"
+if (Test-Path (Join-Path $PanelPath ".next\static")) {
+    Copy-Item -Path (Join-Path $PanelPath ".next\static") -Destination (Join-Path $standaloneDir ".next\static") -Recurse -Force
+}
+if (Test-Path (Join-Path $PanelPath "public")) {
+    Copy-Item -Path (Join-Path $PanelPath "public") -Destination (Join-Path $standaloneDir "public") -Recurse -Force
 }
 
 # Setup PM2 startup (Windows)

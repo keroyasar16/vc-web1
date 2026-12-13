@@ -2,18 +2,13 @@ module.exports = {
   apps: [
     {
       name: 'vc-admin-panel',
-      script: 'npm',
-      args: 'start',
+      script: '.next/standalone/server.js',
       cwd: 'C:\\vc-web1\\panel',
       env: {
         NODE_ENV: 'production',
         PORT: 3001,
         NEXT_PUBLIC_APP_URL: 'https://panel.vcchats.com',
         NEXTAUTH_URL: 'https://panel.vcchats.com',
-        // NEXTAUTH_SECRET will be set via .env.production
-        // GOOGLE_CLIENT_ID will be set via .env.production
-        // GOOGLE_CLIENT_SECRET will be set via .env.production
-        // ADMIN_EMAILS will be set via .env.production
         VC_SERVER_URL: 'http://localhost:3000',
         VC_STORE_PATH: '..\\data\\store.json',
         VC_WS_URL: 'ws://localhost:3000',
