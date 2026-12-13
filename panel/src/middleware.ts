@@ -6,6 +6,11 @@ export default withAuth(
     const token = req.nextauth.token
     const path = req.nextUrl.pathname
 
+    // Root redirect to dashboard
+    if (path === '/') {
+      return NextResponse.redirect(new URL('/dashboard', req.url))
+    }
+
     // Allow access to login page
     if (path === '/login') {
       if (token) {
@@ -40,6 +45,9 @@ export default withAuth(
         // Allow login page without token
         if (path === '/login') return true
 
+        // Root redirect handled in middleware function
+        if (path === '/') return true
+
         // Require token for dashboard and API routes
         if (path.startsWith('/dashboard') || (path.startsWith('/api/') && !path.startsWith('/api/auth/'))) {
           return !!token
@@ -53,6 +61,7 @@ export default withAuth(
 
 export const config = {
   matcher: [
+    '/',
     '/dashboard/:path*',
     '/api/:path*',
     '/login',
