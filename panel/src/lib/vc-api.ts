@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
-import { VCStore, VCUser, VCServer, VCChannel, VCRole, VCMessage, VCBan, VCReport, VCAppeal, VCAnnouncement, VCAuditLog, VCFriendRequest, VCNotification, VCDirectMessage, VCGroupDM } from '@/types'
+import { VCStore, VCUser, VCServer, VCChannel, VCRole, VCServerMember, VCInvite, VCMessage, VCBan, VCReport, VCAppeal, VCAnnouncement, VCAuditLog, VCFriendRequest, VCNotification, VCDirectMessage, VCGroupDM } from '@/types'
 
 // Server-side only: direct file access to store.json
 // Client-side: API routes that proxy to server
@@ -132,6 +132,83 @@ export async function getServers(): Promise<VCServer[]> {
 export async function getServerById(id: string): Promise<VCServer | null> {
   const store = await loadStore()
   return store.servers.find(s => s.id === id) || null
+}
+
+export interface EnrichedServer {
+  id: string
+  name: string
+  description: string
+  icon: string
+  banner: string
+  ownerId: string
+  ownerName: string
+  memberCount: number
+  channelCount: number
+  roleCount: number
+  textChannels: number
+  voiceChannels: number
+  categories: number
+  createdAt: string
+  isVerified?: boolean
+  nsfw?: boolean
+  members: Record<string, VCServerMember>
+  channels: VCChannel[]
+  roles: VCRole[]
+  bannedUserIds: string[]
+  invites: VCInvite[]
+}
+
+async function enrichServer(server: VCServer, store: VCStore): Promise<EnrichedServer> {
+  const owner = store.users.find(u => u.id === server.ownerId)
+  const channels = server.channels
+  const textChannels = channels.filter(c => c.type === 'text').length
+  const voiceChannels = channels.filter(c => c.type === 'voice').length
+  const categories = channels.filter(c => c.type === 'category').length
+
+  return {
+    ...server,
+    ownerName: owner?.displayName || owner?.username || 'Bilinmiyor',
+    memberCount: Object.keys(server.members).length,
+    channelCount: channels.length,
+    roleCount: server.roles.length,
+    textChannels,
+    voiceChannels,
+    categories,
+  }
+}
+
+export async function getEnrichedServersPaginated(
+  page = 0,
+  pageSize = 20,
+  search?: string
+): Promise<{ servers: EnrichedServer[]; total: number }> {
+  const store = await loadStore()
+  let servers = store.servers
+
+  if (search) {
+    const s = search.toLowerCase()
+    servers = servers.filter((server: any) =>
+      server.name.toLowerCase().includes(s) ||
+      server.description.toLowerCase().includes(s) ||
+      server.ownerId.toLowerCase().includes(s)
+    )
+  }
+
+  servers.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+
+  const total = servers.length
+  const start = page * pageSize
+  const paginated = servers.slice(start, start + pageSize)
+  const enriched = await Promise.all(paginated.map(s => enrichServer(s, store)))
+
+  return { servers: enriched, total }
+}
+
+export async function getEnrichedServerById(id: string): Promise<EnrichedServer | null> {
+  const store = await loadStore()
+  const server = store.servers.find(s => s.id === id)
+  if (!server) return null
+  return enrichServer(server, store)
 }
 
 export async function getServersPaginated(
@@ -509,6 +586,116 @@ export async function toggleEmergencyMode(type: 'registration' | 'serverCreation
   return { success: false, error: 'Not implemented - requires VC server API endpoint' }
 }
 
+// ==================== ENRICHED USER QUERIES ====================
+
+export interface EnrichedUser {
+  id: string
+  username: string
+  displayName: string
+  email: string
+  avatar: string
+  bio: string
+  banner: string
+  createdAt: string
+  lastSeen?: string
+  isOnline: boolean
+  isBanned: boolean
+  isVerified: boolean
+  friendsCount: number
+  serversCount: number
+  role: 'user' | 'moderator' | 'admin'
+  allowDirectMessages: boolean
+  blockedUsersCount: number
+}
+
+async function enrichUser(user: VCUser, store: VCStore): Promise<EnrichedUser> {
+  const sessionUserIds = new Set(store.sessions.map(s => s.userId))
+  const isOnline = sessionUserIds.has(user.id)
+
+  const control = store.control
+  const activeBans = control?.bans.filter(b => b.active && (!b.expiresAt || new Date(b.expiresAt).getTime() > Date.now())) || []
+  const isBanned = activeBans.some(b => b.userId === user.id)
+
+  // Check if user has admin/moderator role in any server
+  let role: 'user' | 'moderator' | 'admin' = user.role || 'user'
+  if (!role || role === 'user') {
+    for (const server of store.servers) {
+      const member = server.members[user.id]
+      if (member) {
+        const memberRoles = server.roles.filter(r => member.roles.includes(r.id))
+        const hasAdmin = memberRoles.some(r => r.permissions?.administrator)
+        const hasMod = memberRoles.some(r => r.permissions?.moderateMembers || r.permissions?.manageMessages || r.permissions?.kickMembers || r.permissions?.banMembers)
+        if (hasAdmin) role = 'admin'
+        else if (hasMod && role !== 'admin') role = 'moderator'
+      }
+    }
+  }
+
+  // Count servers user is member of
+  let serversCount = 0
+  for (const server of store.servers) {
+    if (server.members[user.id]) serversCount++
+  }
+
+  return {
+    ...user,
+    isOnline,
+    isBanned,
+    isVerified: false, // VCUser doesn't have this field
+    friendsCount: user.friends?.length || 0,
+    serversCount,
+    role,
+    allowDirectMessages: user.allowDirectMessages ?? true,
+    blockedUsersCount: user.blockedUsers?.length || 0,
+  }
+}
+
+export async function getEnrichedUsersPaginated(
+  page = 0,
+  pageSize = 20,
+  search?: string,
+  sortBy = 'createdAt',
+  sortDesc = true
+): Promise<{ users: EnrichedUser[]; total: number }> {
+  const store = await loadStore()
+  let users = store.users
+
+  if (search) {
+    const s = search.toLowerCase()
+    users = users.filter(u =>
+      u.username.toLowerCase().includes(s) ||
+      u.displayName.toLowerCase().includes(s) ||
+      u.email.toLowerCase().includes(s) ||
+      u.id.toLowerCase().includes(s)
+    )
+  }
+
+  // Enrich all users first (for accurate sorting on computed fields)
+  const enrichedUsers = await Promise.all(users.map(u => enrichUser(u, store)))
+
+  enrichedUsers.sort((a, b) => {
+    const aVal = (a as any)[sortBy]
+    const bVal = (b as any)[sortBy]
+    if (aVal == null && bVal == null) return 0
+    if (aVal == null) return sortDesc ? -1 : 1
+    if (bVal == null) return sortDesc ? 1 : -1
+    if (aVal < bVal) return sortDesc ? 1 : -1
+    if (aVal > bVal) return sortDesc ? -1 : 1
+    return 0
+  })
+
+  const total = enrichedUsers.length
+  const start = page * pageSize
+  return { users: enrichedUsers.slice(start, start + pageSize), total }
+}
+
+export async function getEnrichedUserById(id: string): Promise<EnrichedUser | null> {
+  const store = await loadStore()
+  const user = store.users.find(u => u.id === id)
+  if (!user) return null
+  return enrichUser(user, store)
+}
+
 // ==================== EXPORT ALL ====================
 
 export const vcApi = {
@@ -517,12 +704,16 @@ export const vcApi = {
   getUserById,
   getUserByEmail,
   getUsersPaginated,
+  getEnrichedUsersPaginated,
+  getEnrichedUserById,
   getOnlineUsers,
 
   // Servers
   getServers,
   getServerById,
   getServersPaginated,
+  getEnrichedServersPaginated,
+  getEnrichedServerById,
   getServerChannels,
   getServerRoles,
   getServerMembers,

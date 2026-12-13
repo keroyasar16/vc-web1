@@ -25,22 +25,21 @@ export async function GET(
     const channels = await vcApi.getServerChannels(id)
     const roles = await vcApi.getServerRoles(id)
 
+    // Get owner name
+    const owner = await vcApi.getUserById(server.ownerId)
+
     return NextResponse.json({
-      server,
-      members: members.map(m => ({
-        user: { id: m.id, username: m.username, displayName: m.displayName, avatar: m.avatar },
-        ...m.member,
-      })),
+      ...server,
+      ownerName: owner?.displayName || owner?.username || 'Bilinmiyor',
+      memberCount: Object.keys(server.members).length,
+      channelCount: channels.length,
+      roleCount: roles.length,
+      textChannels: channels.filter(c => c.type === 'text').length,
+      voiceChannels: channels.filter(c => c.type === 'voice').length,
+      categories: channels.filter(c => c.type === 'category').length,
+      members: server.members,
       channels,
       roles,
-      stats: {
-        memberCount: Object.keys(server.members).length,
-        channelCount: channels.length,
-        roleCount: roles.length,
-        textChannels: channels.filter(c => c.type === 'text').length,
-        voiceChannels: channels.filter(c => c.type === 'voice').length,
-        categories: channels.filter(c => c.type === 'category').length,
-      },
     })
   } catch (error) {
     console.error('[API] Server detail error:', error)

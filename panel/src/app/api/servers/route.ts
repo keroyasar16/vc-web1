@@ -16,17 +16,9 @@ export async function GET(request: NextRequest) {
     const pageSize = parseInt(searchParams.get('pageSize') || '20')
     const search = searchParams.get('search') || undefined
 
-    const { servers, total } = await vcApi.getServersPaginated(page, pageSize, search)
+    const { servers, total } = await vcApi.getEnrichedServersPaginated(page, pageSize, search)
 
-    // Add member counts
-    const serversWithCounts = servers.map(server => ({
-      ...server,
-      memberCount: Object.keys(server.members).length,
-      channelCount: server.channels.length,
-      roleCount: server.roles.length,
-    }))
-
-    return NextResponse.json({ servers: serversWithCounts, total, page, pageSize })
+    return NextResponse.json({ servers, total, page, pageSize })
   } catch (error) {
     console.error('[API] Servers error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

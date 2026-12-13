@@ -15,33 +15,13 @@ export async function GET(
     }
 
     const { id } = await params
-    const { vcApi } = await import('@/lib/vc-api')
-    const user = await vcApi.getUserById(id)
+    const user = await vcApi.getEnrichedUserById(id)
 
     if (!user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
-    // Get user's servers
-    const store = await vcApi.loadStore()
-    const userServers = store.servers.filter((s: any) => s.members[id])
-    const userChannels = userServers.flatMap((s: any) => s.channels)
-
-    return NextResponse.json({
-      user,
-      stats: {
-        serversCount: userServers.length,
-        channelsCount: userChannels.length,
-        friendsCount: user.friends.length,
-        blockedCount: user.blockedUsers.length,
-      },
-      servers: userServers.map((s: any) => ({
-        id: s.id,
-        name: s.name,
-        icon: s.icon,
-        memberCount: Object.keys(s.members).length,
-      })),
-    })
+    return NextResponse.json(user)
   } catch (error) {
     console.error('[API] User detail error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

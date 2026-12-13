@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     const sortBy = searchParams.get('sortBy') || 'createdAt'
     const sortDesc = searchParams.get('sortDesc') !== 'false'
 
-    const { users, total } = await vcApi.getUsersPaginated(page, pageSize, search, sortBy, sortDesc)
+    const { users, total } = await vcApi.getEnrichedUsersPaginated(page, pageSize, search, sortBy, sortDesc)
 
     return NextResponse.json({ users, total, page, pageSize })
   } catch (error) {
