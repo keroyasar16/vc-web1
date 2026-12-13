@@ -37,17 +37,21 @@ const DropdownMenu = ({ children, align = 'end', sideOffset = 4 }: DropdownMenuP
     if (event.key === 'Escape') setOpen(false)
   }
 
+  // Only render the trigger outside the open state
+  const trigger = React.Children.toArray(children).find(
+    child => React.isValidElement(child) && child.type === DropdownMenuTrigger
+  )
+
+  // Render other children only when open
+  const content = React.Children.toArray(children).filter(
+    child => React.isValidElement(child) && child.type !== DropdownMenuTrigger
+  )
+
   return (
     <div className="relative inline-block">
-      {React.Children.map(children, child => {
-        if (!React.isValidElement(child)) return child
-        if (child.type === DropdownMenuTrigger) {
-          return React.cloneElement(child, {
-            ref: triggerRef,
-            onClick: () => setOpen(!open),
-          })
-        }
-        return child
+      {trigger && React.cloneElement(trigger as React.ReactElement, {
+        ref: triggerRef,
+        onClick: () => setOpen(!open),
       })}
 
       {open && (
@@ -64,10 +68,10 @@ const DropdownMenu = ({ children, align = 'end', sideOffset = 4 }: DropdownMenuP
             style={{ marginTop: sideOffset }}
             onKeyDown={handleKeyDown}
           >
-            {React.Children.map(children, child => {
+            {content.map((child, index) => {
               if (!React.isValidElement(child)) return child
-              if (child.type === DropdownMenuTrigger) return null
-              return React.cloneElement(child as React.ReactElement, {
+              return React.cloneElement(child, {
+                key: child.key || index,
                 onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
                   setOpen(false)
                   ;(child.props as DropdownMenuItemProps).onClick?.(e)

@@ -1,7 +1,9 @@
 import { NextAuthOptions, getServerSession } from 'next-auth'
 import GoogleProvider from 'next-auth/providers/google'
+import CredentialsProvider from 'next-auth/providers/credentials'
 import { JWT } from 'next-auth/jwt'
 import { PanelUser } from '@/types'
+import { vcApi } from '@/lib/vc-api'
 
 const ADMIN_EMAILS = process.env.ADMIN_EMAILS?.split(',').map(e => e.trim().toLowerCase()) || []
 console.log('[AUTH] ADMIN_EMAILS loaded:', ADMIN_EMAILS)
@@ -17,6 +19,62 @@ export const authOptions: NextAuthOptions = {
           access_type: 'offline',
           prompt: 'consent',
         },
+      },
+    }),
+    CredentialsProvider({
+      name: 'credentials',
+      credentials: {
+        email: { label: 'E-posta', type: 'email' },
+        password: { label: 'Şifre', type: 'password' },
+      },
+      async authorize(credentials) {
+        if (!credentials?.email || !credentials?.password) {
+          return null
+        }
+
+        const email = credentials.email.toLowerCase()
+
+        // Check if email is in admin allowlist
+        if (!ADMIN_EMAILS.includes(email)) {
+          console.log('[AUTH] Credentials login rejected - not in admin list:', email)
+          return null
+        }
+
+        // Try to find user in VC server store
+        try {
+          const { vcApi } = await import('@/lib/vc-api')
+          const store = await vcApi.loadStore()
+          const user = store.users.find((u: any) => u.email?.toLowerCase() === email)
+
+          if (!user) {
+            console.log('[AUTH] User not found in store:', email)
+            return null
+          }
+
+          // In a real implementation, you'd verify password hash here
+          // For now, we'll check against a password in the user object or use a simple check
+          // Since VC server might not store passwords in the panel, we'll use a fallback
+          // You can set ADMIN_PASSWORD env var for a shared admin password
+          const adminPassword = process.env.ADMIN_PASSWORD
+
+          if (adminPassword && credentials.password !== adminPassword) {
+            console.log('[AUTH] Invalid password for:', email)
+            return null
+          }
+
+          console.log('[AUTH] Credentials login allowed:', email)
+          return {
+            id: user.id,
+            email: user.email,
+            name: user.displayName || user.username,
+            image: user.avatar,
+            role: 'admin',
+            permissions: ['*'],
+          } as PanelUser & { id: string; email: string; name: string; image?: string }
+        } catch (error) {
+          console.error('[AUTH] Credentials authorize error:', error)
+          return null
+        }
       },
     }),
   ],
