@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic'
+
 import { getAuthSession } from '@/lib/auth'
 import { vcApi } from '@/lib/vc-api'
 import { NextRequest, NextResponse } from 'next/server'
@@ -14,14 +16,15 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get('page') || '0')
     const pageSize = parseInt(searchParams.get('pageSize') || '50')
 
+    const { vcApi } = await import('@/lib/vc-api')
     const bans = await vcApi.getBans(serverId)
 
     // Enrich with user info
-    const store = await (await import('@/lib/vc-api')).loadStore()
-    const enrichedBans = bans.map(ban => {
-      const user = store.users.find(u => u.id === ban.userId)
-      const moderator = store.users.find(u => u.id === ban.moderatorId)
-      const server = serverId ? store.servers.find(s => s.id === serverId) : (ban.serverId ? store.servers.find(s => s.id === ban.serverId) : null)
+    const store = await vcApi.loadStore()
+    const enrichedBans = bans.map((ban: any) => {
+      const user = store.users.find((u: any) => u.id === ban.userId)
+      const moderator = store.users.find((u: any) => u.id === ban.moderatorId)
+      const server = serverId ? store.servers.find((s: any) => s.id === serverId) : (ban.serverId ? store.servers.find((s: any) => s.id === ban.serverId) : null)
       return {
         ...ban,
         user: user ? { id: user.id, username: user.username, displayName: user.displayName, avatar: user.avatar } : null,

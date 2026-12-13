@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarGroup } from '@/components/ui/avatar'
-import { SkeletonCard, SkeletonText } from '@/components/ui/skeleton'
+import { Skeleton, SkeletonCard, SkeletonText } from '@/components/ui/skeleton'
 import { formatRelativeTime, getBadgeVariant, cn } from '@/lib/utils'
 import {
   UserPlus,

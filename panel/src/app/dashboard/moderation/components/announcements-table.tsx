@@ -270,25 +270,21 @@ export function AnnouncementsTable() {
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
+                      <DropdownMenuTrigger>
                         <Button variant="ghost" size="icon" className="h-8 w-8">
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuItem asChild>
-                        <Link href={`/dashboard/moderation/announcements/${anc.id}`}>
-                          <Eye className="h-4 w-4" /> Detaylar
-                        </Link>
+                      <DropdownMenuItem onClick={() => window.location.href = `/dashboard/moderation/announcements/${anc.id}`}>
+                        <Eye className="h-4 w-4" /> Detaylar
                       </DropdownMenuItem>
                       {!anc.published && (
                         <DropdownMenuItem onClick={() => handlePublish(anc.id)}>
                           <CheckCircle className="h-4 w-4" /> Yayınla
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem asChild>
-                        <Link href={`/dashboard/moderation/announcements/${anc.id}/edit`}>
-                          <Edit className="h-4 w-4" /> Düzenle
-                        </Link>
+                      <DropdownMenuItem onClick={() => window.location.href = `/dashboard/moderation/announcements/${anc.id}/edit`}>
+                        <Edit className="h-4 w-4" /> Düzenle
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onClick={() => handleDelete(anc.id)} destructive>

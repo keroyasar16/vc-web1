@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic'
+
 import { getAuthSession } from '@/lib/auth'
 import { vcApi } from '@/lib/vc-api'
 import { NextResponse } from 'next/server'

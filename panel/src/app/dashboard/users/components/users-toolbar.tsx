@@ -36,7 +36,7 @@ export function UsersToolbar() {
       <div className="flex items-center gap-2 flex-wrap">
         <Select
           value={roleFilter}
-          onValueChange={setRoleFilter}
+          onChange={(e) => setRoleFilter(e.target.value)}
           options={[
             { value: '', label: 'Tüm Roller' },
             { value: 'admin', label: 'Yönetici' },
@@ -49,7 +49,7 @@ export function UsersToolbar() {
 
         <Select
           value={statusFilter}
-          onValueChange={setStatusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
           options={[
             { value: '', label: 'Tüm Durumlar' },
             { value: 'online', label: 'Çevrimiçi' },

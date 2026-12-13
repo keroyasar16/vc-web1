@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import Link from 'next/link'
 import {
   Table,
   TableHeader,
@@ -246,15 +247,13 @@ export function IpBlocksTable() {
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
+                      <DropdownMenuTrigger>
                         <Button variant="ghost" size="icon" className="h-8 w-8">
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuItem asChild>
-                        <Link href={`/dashboard/moderation/ip-blocks/${block.id}`}>
-                          <Eye className="h-4 w-4" /> Detaylar
-                        </Link>
+                      <DropdownMenuItem onClick={() => window.location.href = `/dashboard/moderation/ip-blocks/${block.id}`}>
+                        <Eye className="h-4 w-4" /> Detaylar
                       </DropdownMenuItem>
                       {block.active && !isExpired && (
                         <DropdownMenuItem onClick={() => handleUnblock(block.id)}>

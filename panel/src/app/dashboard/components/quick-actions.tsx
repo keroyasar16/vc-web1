@@ -117,7 +117,7 @@ export function QuickActions() {
                 variant={action.variant || 'outline'}
                 size="sm"
                 className="mt-3 w-full justify-center group-hover:bg-primary/5"
-                asChild
+                onClick={() => {}}
               >
                 <span>Git</span>
                 <svg className="h-4 w-4 ml-1 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">

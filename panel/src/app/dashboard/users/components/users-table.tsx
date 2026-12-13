@@ -216,8 +216,12 @@ export function UsersTable() {
   const sortedUsers = React.useMemo(() => {
     if (!filteredUsers.length) return []
     return [...filteredUsers].sort((a, b) => {
-      const aVal = a[sorting.id as keyof User]
-      const bVal = b[sorting.id as keyof User]
+      const key = sorting.id as keyof User
+      const aVal = a[key]
+      const bVal = b[key]
+      if (aVal == null && bVal == null) return 0
+      if (aVal == null) return sorting.desc ? -1 : 1
+      if (bVal == null) return sorting.desc ? 1 : -1
       if (aVal < bVal) return sorting.desc ? 1 : -1
       if (aVal > bVal) return sorting.desc ? -1 : 1
       return 0
@@ -357,7 +361,7 @@ export function UsersTable() {
                     {user.role === 'admin' ? 'Yönetici' : user.role === 'moderator' ? 'Moderatör' : 'Kullanıcı'}
                   </Badge>
                   {user.isVerified && (
-                    <Shield className="h-3 w-3 ml-1 text-green-500" title="Doğrulanmış" />
+                    <Shield className="h-3 w-3 ml-1 text-green-500" />
                   )}
                 </TableCell>
                 <TableCell>
@@ -384,20 +388,16 @@ export function UsersTable() {
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                    <DropdownMenuTrigger>
                       <Button variant="ghost" size="icon" className="h-8 w-8">
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/users/${user.id}`}>
-                        <Eye className="h-4 w-4" /> Detayları Gör
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/users/${user.id}`}>
+                      <Eye className="h-4 w-4" /> Detayları Gör
                     </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/users/${user.id}/edit`}>
-                        <Edit className="h-4 w-4" /> Düzenle
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/users/${user.id}/edit`}>
+                      <Edit className="h-4 w-4" /> Düzenle
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     {!user.isBanned ? (

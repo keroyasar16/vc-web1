@@ -29,7 +29,7 @@ export function ServersToolbar() {
       <div className="flex items-center gap-2 flex-wrap">
         <Select
           value={verifiedFilter}
-          onValueChange={setVerifiedFilter}
+          onChange={(e) => setVerifiedFilter(e.target.value)}
           options={[
             { value: '', label: 'Tümü' },
             { value: 'verified', label: 'Doğrulanmış' },
@@ -41,7 +41,7 @@ export function ServersToolbar() {
 
         <Select
           value={nsfwFilter}
-          onValueChange={setNsfwFilter}
+          onChange={(e) => setNsfwFilter(e.target.value)}
           options={[
             { value: '', label: 'Tümü' },
             { value: 'nsfw', label: 'NSFW' },

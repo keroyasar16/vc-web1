@@ -307,15 +307,13 @@ export function ReportsTable() {
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                    <DropdownMenuTrigger>
                       <Button variant="ghost" size="icon" className="h-8 w-8">
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/moderation/reports/${report.id}`}>
-                        <Eye className="h-4 w-4" /> Detaylar
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/moderation/reports/${report.id}`}>
+                      <Eye className="h-4 w-4" /> Detaylar
                     </DropdownMenuItem>
                     {report.status === 'pending' && (
                       <>
@@ -331,18 +329,14 @@ export function ReportsTable() {
                       </>
                     )}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/users/${report.reportedId}`}>
-                        <Users className="h-4 w-4" /> Raporu Kullanıcıya Git
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/users/${report.reportedId}`}>
+                      <Users className="h-4 w-4" /> Raporu Kullanıcıya Git
                     </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      {report.messageId && (
-                        <Link href={`/dashboard/messages/${report.messageId}`}>
-                          <MessageSquare className="h-4 w-4" /> Mesaja Git
-                        </Link>
-                      )}
-                    </DropdownMenuItem>
+                    {report.messageId && (
+                      <DropdownMenuItem onClick={() => window.location.href = `/dashboard/messages/${report.messageId}`}>
+                        <MessageSquare className="h-4 w-4" /> Mesaja Git
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => copyReportId(report.id)}>
                       <Copy className="h-4 w-4" /> ID Kopyala

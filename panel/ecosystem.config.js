@@ -4,7 +4,7 @@ module.exports = {
       name: 'vc-admin-panel',
       script: 'npm',
       args: 'start',
-      cwd: 'D:\\kero\\vc-web1\\panel', // Update this path on your VDS
+      cwd: 'C:\\vc-web1\\panel',
       env: {
         NODE_ENV: 'production',
         PORT: 3001,
@@ -23,12 +23,12 @@ module.exports = {
         PORT: 3001,
       },
       instances: 1,
-      exec_mode: 'fork', // 'fork' mode works better on Windows
+      exec_mode: 'fork',
       watch: false,
       max_memory_restart: '500M',
-      error_file: 'D:\\logs\\vc-admin-panel-error.log',
-      out_file: 'D:\\logs\\vc-admin-panel-out.log',
-      log_file: 'D:\\logs\\vc-admin-panel-combined.log',
+      error_file: 'C:\\logs\\vc-admin-panel-error.log',
+      out_file: 'C:\\logs\\vc-admin-panel-out.log',
+      log_file: 'C:\\logs\\vc-admin-panel-combined.log',
       time: true,
       merge_logs: true,
       log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
@@ -37,7 +37,6 @@ module.exports = {
       restart_delay: 4000,
       max_restarts: 10,
       min_uptime: '10s',
-      // Windows-specific
       windowsHide: false,
     },
   ],

@@ -291,6 +291,3 @@ export function SettingsTabs() {
   )
 }
 
-// Need Switch and Separator components
-import { Switch } from '@/components/ui/switch'
-import { Separator } from '@/components/ui/separator'

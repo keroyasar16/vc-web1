@@ -9,8 +9,8 @@
 #>
 
 param(
-    [string]$PanelPath = "D:\kero\vc-web1\panel",
-    [string]$LogPath = "D:\logs"
+    [string]$PanelPath = "C:\vc-web1\panel",
+    [string]$LogPath = "C:\logs"
 )
 
 # Colors for output

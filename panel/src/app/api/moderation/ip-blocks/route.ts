@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic'
+
 import { getAuthSession } from '@/lib/auth'
 import { vcApi } from '@/lib/vc-api'
 import { NextRequest, NextResponse } from 'next/server'
@@ -9,12 +11,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const { vcApi } = await import('@/lib/vc-api')
     const blocks = await vcApi.getIpBlocks()
 
     // Enrich with moderator info
-    const store = await (await import('@/lib/vc-api')).loadStore()
-    const enrichedBlocks = blocks.map(block => {
-      const moderator = store.users.find(u => u.id === block.moderatorId)
+    const store = await vcApi.loadStore()
+    const enrichedBlocks = blocks.map((block: any) => {
+      const moderator = store.users.find((u: any) => u.id === block.moderatorId)
       return {
         ...block,
         moderator: moderator ? { id: moderator.id, username: moderator.username, displayName: moderator.displayName } : null,

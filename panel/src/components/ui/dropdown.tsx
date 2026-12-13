@@ -2,11 +2,10 @@
 
 import * as React from 'react'
 import { cn } from '@/lib/utils'
-import { X, ChevronDown } from 'lucide-react'
+import { X, ChevronDown, MoreHorizontal } from 'lucide-react'
 
 interface DropdownMenuProps {
   children: React.ReactNode
-  trigger: React.ReactNode
   align?: 'start' | 'end' | 'center'
   sideOffset?: number
 }
@@ -18,7 +17,7 @@ interface DropdownMenuItemProps extends React.ButtonHTMLAttributes<HTMLButtonEle
   inset?: boolean
 }
 
-const DropdownMenu = ({ children, trigger, align = 'end', sideOffset = 4 }: DropdownMenuProps) => {
+const DropdownMenu = ({ children, align = 'end', sideOffset = 4 }: DropdownMenuProps) => {
   const [open, setOpen] = React.useState(false)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const contentRef = React.useRef<HTMLDivElement>(null)
@@ -40,9 +39,16 @@ const DropdownMenu = ({ children, trigger, align = 'end', sideOffset = 4 }: Drop
 
   return (
     <div className="relative inline-block">
-      <div ref={triggerRef} onClick={() => setOpen(!open)} className="inline-block">
-        {trigger}
-      </div>
+      {React.Children.map(children, child => {
+        if (!React.isValidElement(child)) return child
+        if (child.type === DropdownMenuTrigger) {
+          return React.cloneElement(child, {
+            ref: triggerRef,
+            onClick: () => setOpen(!open),
+          })
+        }
+        return child
+      })}
 
       {open && (
         <>
@@ -60,10 +66,11 @@ const DropdownMenu = ({ children, trigger, align = 'end', sideOffset = 4 }: Drop
           >
             {React.Children.map(children, child => {
               if (!React.isValidElement(child)) return child
+              if (child.type === DropdownMenuTrigger) return null
               return React.cloneElement(child as React.ReactElement, {
-                onClick: () => {
+                onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
                   setOpen(false)
-                  ;(child.props as DropdownMenuItemProps).onClick?.()
+                  ;(child.props as DropdownMenuItemProps).onClick?.(e)
                 },
               })
             })}
@@ -73,6 +80,23 @@ const DropdownMenu = ({ children, trigger, align = 'end', sideOffset = 4 }: Drop
     </div>
   )
 }
+
+const DropdownMenuTrigger = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(
+  ({ children, className, ...props }, ref) => (
+    <button
+      ref={ref}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground',
+        className
+      )}
+      {...props}
+    >
+      {children}
+      <MoreHorizontal className="h-4 w-4" />
+    </button>
+  )
+)
+DropdownMenuTrigger.displayName = 'DropdownMenuTrigger'
 
 const DropdownMenuItem = React.forwardRef<HTMLButtonElement, DropdownMenuItemProps>(
   ({ className, icon, shortcut, destructive, inset, children, ...props }, ref) => (
@@ -103,19 +127,6 @@ const DropdownMenuLabel = ({ children, className }: { children: React.ReactNode;
   <div className={cn('px-2 py-1.5 text-sm font-semibold text-muted-foreground', className)}>
     {children}
   </div>
-)
-
-const DropdownMenuTrigger = ({ children, className, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-  <button
-    className={cn(
-      'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground',
-      className
-    )}
-    {...props}
-  >
-    {children}
-    <ChevronDown className="h-4 w-4" />
-  </button>
 )
 
 export { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel }

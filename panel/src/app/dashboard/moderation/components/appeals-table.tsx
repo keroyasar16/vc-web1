@@ -179,7 +179,7 @@ export function AppealsTable() {
     pending: 'warning',
     approved: 'success',
     denied: 'destructive',
-  } as const
+  } as const satisfies Record<Appeal['status'], 'warning' | 'success' | 'destructive'>
 
   return (
     <div className="overflow-x-auto">
@@ -257,8 +257,8 @@ export function AppealsTable() {
                   )}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={statusVariants[appeal.status]}>
-                    {statusLabels[appeal.status]}
+                  <Badge variant={statusVariants[appeal.status as keyof typeof statusVariants]}>
+                    {statusLabels[appeal.status as keyof typeof statusLabels]}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">
@@ -266,15 +266,13 @@ export function AppealsTable() {
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                    <DropdownMenuTrigger>
                       <Button variant="ghost" size="icon" className="h-8 w-8">
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/moderation/appeals/${appeal.id}`}>
-                        <Eye className="h-4 w-4" /> Detaylar
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/moderation/appeals/${appeal.id}`}>
+                      <Eye className="h-4 w-4" /> Detaylar
                     </DropdownMenuItem>
                     {appeal.status === 'pending' && (
                       <>
@@ -287,15 +285,11 @@ export function AppealsTable() {
                       </>
                     )}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/users/${appeal.userId}`}>
-                        <Users className="h-4 w-4" /> Kullanıcıya Git
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/users/${appeal.userId}`}>
+                      <Users className="h-4 w-4" /> Kullanıcıya Git
                     </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/moderation/bans/${appeal.banId}`}>
-                        <Shield className="h-4 w-4" /> Ban Kaydına Git
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/moderation/bans/${appeal.banId}`}>
+                      <Shield className="h-4 w-4" /> Ban Kaydına Git
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => copyAppealId(appeal.id)}>

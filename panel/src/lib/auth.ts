@@ -32,9 +32,9 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user, account }) {
       if (user) {
         token.id = user.id
-        token.email = user.email
-        token.name = user.name
-        token.image = user.image
+        token.email = user.email ?? ''
+        token.name = user.name ?? ''
+        token.image = user.image ?? ''
         token.role = 'admin' // All authenticated users are admins
         token.permissions = ['*'] // Full permissions
       }

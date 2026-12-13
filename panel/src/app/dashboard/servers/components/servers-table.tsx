@@ -331,31 +331,23 @@ export function ServersTable() {
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                    <DropdownMenuTrigger>
                       <Button variant="ghost" size="icon" className="h-8 w-8">
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/servers/${server.id}`}>
-                        <Eye className="h-4 w-4" /> Detayları Gör
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/servers/${server.id}`}>
+                      <Eye className="h-4 w-4" /> Detayları Gör
                     </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/servers/${server.id}/edit`}>
-                        <Settings className="h-4 w-4" /> Ayarları Düzenle
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/servers/${server.id}/edit`}>
+                      <Settings className="h-4 w-4" /> Ayarları Düzenle
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/servers/${server.id}/members`}>
-                        <Users className="h-4 w-4" /> Üyeleri Yönet
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/servers/${server.id}/members`}>
+                      <Users className="h-4 w-4" /> Üyeleri Yönet
                     </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href={`/dashboard/servers/${server.id}/channels`}>
-                        <Hash className="h-4 w-4" /> Kanalları Yönet
-                      </Link>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/servers/${server.id}/channels`}>
+                      <Hash className="h-4 w-4" /> Kanalları Yönet
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => copyServerId(server.id)}>

@@ -4,7 +4,7 @@ import * as React from 'react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
-import { SkeletonCard, SkeletonText } from '@/components/ui/skeleton'
+import { Skeleton, SkeletonCard, SkeletonText } from '@/components/ui/skeleton'
 import { formatBytes, formatNumber, cn } from '@/lib/utils'
 import {
   Server,
@@ -87,7 +87,7 @@ const statusLabels = {
   critical: 'Kritik',
 }
 
-const statusBadgeVariants = {
+const statusBadgeVariants: Record<string, 'success' | 'warning' | 'destructive'> = {
   healthy: 'success',
   warning: 'warning',
   critical: 'destructive',
@@ -195,5 +195,3 @@ export function ServerStatus() {
   )
 }
 
-// Need Progress component
-import { Progress } from '@/components/ui/progress'

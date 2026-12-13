@@ -15,18 +15,18 @@ const CACHE_TTL = 5000 // 5 seconds
 async function loadStore(force = false): Promise<VCStore> {
   const now = Date.now()
   if (!force && storeCache && now - cacheTimestamp < CACHE_TTL) {
-    return storeCache
+    return storeCache!
   }
 
   try {
     const data = await fs.readFile(STORE_PATH, 'utf-8')
     storeCache = JSON.parse(data)
     cacheTimestamp = now
-    return storeCache
+    return storeCache!
   } catch (error) {
     console.error('[VC-API] Failed to load store:', error)
     // Return empty store structure
-    return {
+    const emptyStore: VCStore = {
       users: [],
       servers: [],
       sessions: [],
@@ -47,6 +47,7 @@ async function loadStore(force = false): Promise<VCStore> {
         ipBlocks: [],
       },
     }
+    return emptyStore
   }
 }
 
@@ -71,16 +72,14 @@ export async function getUserById(id: string): Promise<VCUser | null> {
   const store = await loadStore()
   const user = store.users.find(u => u.id === id)
   if (!user) return null
-  const { password, ...safeUser } = user
-  return safeUser
+  return user
 }
 
 export async function getUserByEmail(email: string): Promise<VCUser | null> {
   const store = await loadStore()
   const user = store.users.find(u => u.email.toLowerCase() === email.toLowerCase())
   if (!user) return null
-  const { password, ...safeUser } = user
-  return safeUser
+  return user
 }
 
 export async function getUsersPaginated(
@@ -91,7 +90,7 @@ export async function getUsersPaginated(
   sortDesc = true
 ): Promise<{ users: VCUser[]; total: number }> {
   const store = await loadStore()
-  let users = store.users.map(({ password, ...u }) => u)
+  let users = store.users.map((u: any) => u)
 
   if (search) {
     const s = search.toLowerCase()
@@ -120,7 +119,7 @@ export async function getOnlineUsers(): Promise<VCUser[]> {
   const sessionUserIds = new Set(store.sessions.map(s => s.userId))
   return store.users
     .filter(u => sessionUserIds.has(u.id))
-    .map(({ password, ...u }) => u)
+    .map((u: any) => u)
 }
 
 // ==================== SERVER QUERIES ====================
@@ -145,10 +144,10 @@ export async function getServersPaginated(
 
   if (search) {
     const s = search.toLowerCase()
-    servers = servers.filter(s =>
-      s.name.toLowerCase().includes(s) ||
-      s.description.toLowerCase().includes(s) ||
-      s.ownerId.toLowerCase().includes(s)
+    servers = servers.filter((server: any) =>
+      server.name.toLowerCase().includes(s) ||
+      server.description.toLowerCase().includes(s) ||
+      server.ownerId.toLowerCase().includes(s)
     )
   }
 
@@ -175,7 +174,7 @@ export async function getServerMembers(serverId: string): Promise<Array<VCUser &
   if (!server) return []
 
   const users = store.users.filter(u => server.members[u.id])
-  return users.map(({ password, ...user }) => ({
+  return users.map((user: any) => ({
     ...user,
     member: server.members[user.id]!,
   }))
@@ -567,4 +566,7 @@ export const vcApi = {
   blockIp,
   unblockIp,
   toggleEmergencyMode,
+
+  // Store
+  loadStore,
 }

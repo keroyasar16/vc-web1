@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic'
+
 import { getAuthSession } from '@/lib/auth'
 import { vcApi } from '@/lib/vc-api'
 import { NextResponse } from 'next/server'
@@ -13,6 +15,7 @@ export async function GET(
     }
 
     const { id } = await params
+    const { vcApi } = await import('@/lib/vc-api')
     const user = await vcApi.getUserById(id)
 
     if (!user) {
@@ -20,9 +23,9 @@ export async function GET(
     }
 
     // Get user's servers
-    const store = await (await import('@/lib/vc-api')).loadStore()
-    const userServers = store.servers.filter(s => s.members[id])
-    const userChannels = userServers.flatMap(s => s.channels)
+    const store = await vcApi.loadStore()
+    const userServers = store.servers.filter((s: any) => s.members[id])
+    const userChannels = userServers.flatMap((s: any) => s.channels)
 
     return NextResponse.json({
       user,
@@ -32,7 +35,7 @@ export async function GET(
         friendsCount: user.friends.length,
         blockedCount: user.blockedUsers.length,
       },
-      servers: userServers.map(s => ({
+      servers: userServers.map((s: any) => ({
         id: s.id,
         name: s.name,
         icon: s.icon,

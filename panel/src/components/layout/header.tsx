@@ -6,7 +6,7 @@ import { useSession, signOut } from 'next-auth/react'
 import { cn } from '@/lib/utils'
 import { Avatar, AvatarGroup } from '@/components/ui/avatar'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel } from '@/components/ui/dropdown'
-import { Bell, Moon, Sun, User, Settings, LogOut, ChevronDown } from 'lucide-react'
+import { Bell, Moon, Sun, User, Settings, LogOut, MoreHorizontal } from 'lucide-react'
 import { useTheme } from 'next-themes'
 
 export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
@@ -50,16 +50,15 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
           </button>
 
           {/* Notifications */}
-          <DropdownMenu
-            trigger={
+          <DropdownMenu>
+            <DropdownMenuTrigger>
               <button className="btn-ghost btn-icon relative" aria-label="Bildirimler">
                 <Bell className="h-5 w-5" />
                 <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-destructive text-[10px] font-bold flex items-center justify-center">
                   3
                 </span>
               </button>
-            }
-          >
+            </DropdownMenuTrigger>
             <DropdownMenuLabel>Bildirimler</DropdownMenuLabel>
             <DropdownMenuItem inset>
               <div className="flex items-start gap-3 p-2">
@@ -110,20 +109,16 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
           </DropdownMenu>
 
           {/* User Menu */}
-          <DropdownMenu
-            trigger={
-              <DropdownMenuTrigger className="gap-2">
-                <Avatar
-                  src={session?.user?.image}
-                  name={session?.user?.name || 'Admin'}
-                  size="sm"
-                />
-                <span className="hidden md:block font-medium">{session?.user?.name || 'Admin'}</span>
-                <ChevronDown className="h-4 w-4" />
-              </DropdownMenuTrigger>
-            }
-            align="end"
-          >
+          <DropdownMenu>
+            <DropdownMenuTrigger className="gap-2">
+              <Avatar
+                src={session?.user?.image}
+                name={session?.user?.name || 'Admin'}
+                size="sm"
+              />
+              <span className="hidden md:block font-medium">{session?.user?.name || 'Admin'}</span>
+              <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
             <DropdownMenuLabel>Hesap</DropdownMenuLabel>
             <DropdownMenuItem>
               <User className="h-4 w-4" />

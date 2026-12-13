@@ -14,6 +14,14 @@ type ToasterToast = {
   action?: React.ReactNode
   variant?: 'default' | 'destructive' | 'success'
   duration?: number
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}
+
+interface ToastProps extends React.HTMLAttributes<HTMLDivElement> {
+  variant?: 'default' | 'destructive' | 'success'
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 const actionTypes = {
@@ -196,6 +204,20 @@ const ToastClose = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttribute
 )
 ToastClose.displayName = 'ToastClose'
 
+const ToastAction = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(
+  ({ className, ...props }, ref) => (
+    <button
+      ref={ref}
+      className={cn(
+        'inline-flex h-8 shrink-0 items-center justify-center rounded-md border bg-transparent px-3 text-sm font-medium ring-offset-background transition-colors hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 group-[.destructive]:border-muted/40 group-[.destructive]:hover:border-destructive/30 group-[.destructive]:hover:bg-destructive group-[.destructive]:hover:text-destructive-foreground group-[.destructive]:focus:ring-destructive',
+        className
+      )}
+      {...props}
+    />
+  )
+)
+ToastAction.displayName = 'ToastAction'
+
 interface ToastViewportProps extends React.HTMLAttributes<HTMLDivElement> {}
 
 const ToastViewport = React.forwardRef<HTMLDivElement, ToastViewportProps>(
@@ -228,4 +250,4 @@ const ToastProvider = ({ children }: ToastProviderProps) => {
   return <>{children}</>
 }
 
-export { ToastProvider, ToastViewport, Toast, ToastTitle, ToastDescription, ToastClose, ToastAction, useToast, toast }
+export { ToastProvider, ToastViewport, Toast, ToastTitle, ToastDescription, ToastClose, ToastAction, useToast, toast, type ToastProps }

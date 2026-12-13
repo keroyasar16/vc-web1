@@ -263,15 +263,13 @@ export function BansTable() {
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
+                      <DropdownMenuTrigger>
                         <Button variant="ghost" size="icon" className="h-8 w-8">
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuItem asChild>
-                        <Link href={`/dashboard/moderation/bans/${ban.id}`}>
-                          <Eye className="h-4 w-4" /> Detaylar
-                        </Link>
+                      <DropdownMenuItem onClick={() => window.location.href = `/dashboard/moderation/bans/${ban.id}`}>
+                        <Eye className="h-4 w-4" /> Detaylar
                       </DropdownMenuItem>
                       {ban.active && !isExpired && (
                         <DropdownMenuItem onClick={() => handleUnban(ban.id)}>

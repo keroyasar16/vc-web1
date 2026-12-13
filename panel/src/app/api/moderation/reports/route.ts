@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic'
+
 import { getAuthSession } from '@/lib/auth'
 import { vcApi } from '@/lib/vc-api'
 import { NextRequest, NextResponse } from 'next/server'
@@ -14,16 +16,17 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get('page') || '0')
     const pageSize = parseInt(searchParams.get('pageSize') || '50')
 
+    const { vcApi } = await import('@/lib/vc-api')
     const reports = await vcApi.getReports(status)
 
     // Enrich with user info
-    const store = await (await import('@/lib/vc-api')).loadStore()
-    const enrichedReports = reports.map(report => {
-      const reporter = store.users.find(u => u.id === report.reporterId)
-      const reported = store.users.find(u => u.id === report.reportedUserId)
-      const server = report.serverId ? store.servers.find(s => s.id === report.serverId) : null
-      const channel = server?.channels.find(c => c.id === report.channelId)
-      const moderator = report.moderatorId ? store.users.find(u => u.id === report.moderatorId) : null
+    const store = await vcApi.loadStore()
+    const enrichedReports = reports.map((report: any) => {
+      const reporter = store.users.find((u: any) => u.id === report.reporterId)
+      const reported = store.users.find((u: any) => u.id === report.reportedUserId)
+      const server = report.serverId ? store.servers.find((s: any) => s.id === report.serverId) : null
+      const channel = server?.channels.find((c: any) => c.id === report.channelId)
+      const moderator = report.moderatorId ? store.users.find((u: any) => u.id === report.moderatorId) : null
       return {
         ...report,
         reporter: reporter ? { id: reporter.id, username: reporter.username, displayName: reporter.displayName, avatar: reporter.avatar } : null,
