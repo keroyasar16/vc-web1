@@ -12,11 +12,16 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown'
 import { Pagination } from '@/components/ui/pagination'
 import { SkeletonTableRow } from '@/components/ui/skeleton'
 import { Avatar } from '@/components/ui/avatar'
-import { formatRelativeTime, formatNumber, cn, getBadgeVariant } from '@/lib/utils'
+import { formatRelativeTime, getBadgeVariant, cn } from '@/lib/utils'
 import {
   Search,
   MoreHorizontal,
@@ -24,119 +29,103 @@ import {
   UserCheck,
   Copy,
   Eye,
-  Edit,
-  Trash2,
   Calendar,
   User,
   Shield,
   AlertTriangle,
+  Plus,
+  Loader2,
 } from 'lucide-react'
+import { toast } from '@/components/ui/toast'
 
 interface Ban {
   id: string
   userId: string
-  userName: string
-  userAvatar: string
+  user?: { id: string; username: string; displayName: string; avatar: string } | null
   serverId?: string
-  serverName?: string
+  server?: { id: string; name: string; icon: string } | null
   moderatorId: string
-  moderatorName: string
+  moderator?: { id: string; username: string; displayName: string } | null
   reason: string
   expiresAt?: string
   createdAt: string
   active: boolean
+  isExpired: boolean
 }
 
-const mockBans: Ban[] = [
-  {
-    id: 'ban_1',
-    userId: 'usr_3',
-    userName: 'ToxicSlayer',
-    userAvatar: '',
-    serverId: 'srv_1',
-    serverName: 'Gaming Hub',
-    moderatorId: 'usr_4',
-    moderatorName: 'Community Manager',
-    reason: 'Küfür, spam ve diğer kullanıcıları rahatsız etme',
-    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-    createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-    active: true,
-  },
-  {
-    id: 'ban_2',
-    userId: 'usr_8',
-    userName: 'BannedUser123',
-    userAvatar: '',
-    serverId: 'srv_2',
-    serverName: 'Dev Talk',
-    moderatorId: 'usr_4',
-    moderatorName: 'Community Manager',
-    reason: 'Hile kullanımı ve sunucu kurallarını ihlal etme',
-    expiresAt: undefined,
-    createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
-    active: true,
-  },
-  {
-    id: 'ban_3',
-    userId: 'usr_9',
-    userName: 'SpamBot999',
-    userAvatar: '',
-    serverId: undefined,
-    serverName: undefined,
-    moderatorId: 'usr_7',
-    moderatorName: 'ModerationBot',
-    reason: 'Otomatik spam tespiti - global ban',
-    expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-    active: true,
-  },
-  {
-    id: 'ban_4',
-    userId: 'usr_10',
-    userName: 'OldBannedUser',
-    userAvatar: '',
-    serverId: 'srv_3',
-    serverName: 'Anime Lovers',
-    moderatorId: 'usr_2',
-    moderatorName: 'John Developer',
-    reason: 'Uygunsuz içerik paylaşımı',
-    expiresAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-    createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-    active: false,
-  },
-]
+interface BanResponse {
+  bans: Ban[]
+  total: number
+  page: number
+  pageSize: number
+}
 
 export function BansTable() {
-  const [bans, setBans] = React.useState<Ban[] | null>(null)
+  const [bans, setBans] = React.useState<Ban[]>([])
   const [loading, setLoading] = React.useState(true)
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
   const [globalSearch, setGlobalSearch] = React.useState('')
+  const [serverId, setServerId] = React.useState<string | undefined>()
+
+  const fetchBans = React.useCallback(async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams()
+      params.set('page', String(pagination.pageIndex))
+      params.set('pageSize', String(pagination.pageSize))
+      if (serverId) params.set('serverId', serverId)
+      const res = await fetch(`/api/moderation/bans?${params.toString()}`)
+      if (!res.ok) throw new Error('Failed to fetch bans')
+      const data: BanResponse = await res.json()
+      setBans(data.bans)
+    } catch (error) {
+      console.error('[BansTable] Fetch error:', error)
+      toast({ title: 'Hata', description: 'Banlar yüklenemedi', variant: 'destructive' })
+    } finally {
+      setLoading(false)
+    }
+  }, [pagination.pageIndex, pagination.pageSize, serverId])
 
   React.useEffect(() => {
-    setLoading(true)
-    const timer = setTimeout(() => {
-      setBans(mockBans)
-      setLoading(false)
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [])
+    fetchBans()
+  }, [fetchBans])
 
   const filteredBans = React.useMemo(() => {
-    if (!bans) return []
     const searchTerm = globalSearch.toLowerCase()
     return bans.filter(ban =>
-      ban.userName.toLowerCase().includes(searchTerm) ||
+      ban.user?.username?.toLowerCase().includes(searchTerm) ||
+      ban.user?.displayName?.toLowerCase().includes(searchTerm) ||
       ban.reason.toLowerCase().includes(searchTerm) ||
-      ban.moderatorName.toLowerCase().includes(searchTerm) ||
-      (ban.serverName?.toLowerCase().includes(searchTerm) ?? false) ||
+      ban.moderator?.username?.toLowerCase().includes(searchTerm) ||
+      (ban.server?.name?.toLowerCase().includes(searchTerm) ?? false) ||
       ban.id.toLowerCase().includes(searchTerm)
     )
   }, [bans, globalSearch])
 
-  const paginatedBans = React.useMemo(() => {
-    const start = pagination.pageIndex * pagination.pageSize
-    return filteredBans.slice(start, start + pagination.pageSize)
-  }, [filteredBans, pagination])
+  const handleUnban = async (banId: string) => {
+    if (!confirm('Bu banı kaldırmak istediğinizden emin misiniz?')) return
+    try {
+      const res = await fetch(`/api/moderation/bans?banId=${banId}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const error = await res.json()
+        throw new Error(error.error || 'Failed to unban')
+      }
+      toast({ title: 'Başarılı', description: 'Ban kaldırıldı' })
+      fetchBans()
+    } catch (error) {
+      console.error('[BansTable] Unban error:', error)
+      toast({ title: 'Hata', description: 'Ban kaldırılamadı', variant: 'destructive' })
+    }
+  }
+
+  const handleExtend = (banId: string) => {
+    toast({ title: 'Bilgi', description: 'Süre uzatma özelliği yakında eklenecek' })
+  }
+
+  const copyBanId = (banId: string) => {
+    navigator.clipboard.writeText(banId)
+    toast({ title: 'Kopyalandı', description: 'Ban ID panoya kopyalandı' })
+  }
 
   if (loading) {
     return (
@@ -177,8 +166,11 @@ export function BansTable() {
             aria-label="Ban ara"
           />
         </div>
-        <Button className="sm:ml-auto">
-          <AlertTriangle className="h-4 w-4 mr-2" />
+        <Button
+          className="sm:ml-auto"
+          onClick={() => toast({ title: 'Bilgi', description: 'Yeni ban ekleme özelliği yakında eklenecek' })}
+        >
+          <Plus className="h-4 w-4 mr-2" />
           Yeni Ban Ekle
         </Button>
       </div>
@@ -196,37 +188,34 @@ export function BansTable() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {paginatedBans.length === 0 ? (
+          {filteredBans.length === 0 ? (
             <TableRow>
               <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                 Ban kaydı bulunamadı
               </TableCell>
             </TableRow>
           ) : (
-            paginatedBans.map(ban => {
-              const isExpired = ban.expiresAt && new Date(ban.expiresAt).getTime() < Date.now()
+            filteredBans.map(ban => {
+              const isExpired = ban.isExpired
               const isPermanent = !ban.expiresAt
-              const timeLeft = ban.expiresAt
-                ? Math.max(0, new Date(ban.expiresAt).getTime() - Date.now())
-                : null
 
               return (
                 <TableRow key={ban.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      <Avatar src={ban.userAvatar || undefined} name={ban.userName} size="sm" />
+                      <Avatar src={ban.user?.avatar || undefined} name={ban.user?.username || ban.user?.displayName || 'Bilinmiyor'} size="sm" />
                       <div>
                         <Link href={`/dashboard/users/${ban.userId}`} className="hover:text-primary">
-                          {ban.userName}
+                          {ban.user?.displayName || ban.user?.username || 'Bilinmiyor'}
                         </Link>
-                        <p className="text-xs text-muted-foreground">{ban.userId}</p>
+                        <p className="text-xs text-muted-foreground">{ban.user?.username || ban.userId}</p>
                       </div>
                     </div>
                   </TableCell>
                   <TableCell>
-                    {ban.serverName ? (
-                      <Link href={`/dashboard/servers/${ban.serverId}`} className="hover:text-primary">
-                        #{ban.serverName}
+                    {ban.server ? (
+                      <Link href={`/dashboard/servers/${ban.server.id}`} className="hover:text-primary">
+                        #{ban.server.name}
                       </Link>
                     ) : (
                       <Badge variant="destructive">Global</Badge>
@@ -237,7 +226,7 @@ export function BansTable() {
                   </TableCell>
                   <TableCell>
                     <Link href={`/dashboard/users/${ban.moderatorId}`} className="hover:text-primary">
-                      {ban.moderatorName}
+                      {ban.moderator?.displayName || ban.moderator?.username || 'Bilinmiyor'}
                     </Link>
                   </TableCell>
                   <TableCell>
@@ -303,18 +292,4 @@ export function BansTable() {
       </div>
     </div>
   )
-}
-
-function handleUnban(banId: string) {
-  if (confirm('Bu banı kaldırmak istediğinizden emin misiniz?')) {
-    console.log('Unban:', banId)
-  }
-}
-
-function handleExtend(banId: string) {
-  console.log('Extend ban:', banId)
-}
-
-function copyBanId(banId: string) {
-  navigator.clipboard.writeText(banId)
 }

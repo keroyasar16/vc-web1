@@ -12,11 +12,16 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown'
 import { Pagination } from '@/components/ui/pagination'
 import { SkeletonTableRow } from '@/components/ui/skeleton'
 import { Avatar } from '@/components/ui/avatar'
-import { formatRelativeTime, formatNumber, cn, getBadgeVariant } from '@/lib/utils'
+import { formatRelativeTime, getBadgeVariant, cn } from '@/lib/utils'
 import {
   Search,
   MoreHorizontal,
@@ -29,108 +34,69 @@ import {
   Shield,
   Gavel,
 } from 'lucide-react'
+import { toast } from '@/components/ui/toast'
 
 interface Appeal {
   id: string
   banId: string
   userId: string
-  userName: string
-  userAvatar: string
+  user?: { id: string; username: string; displayName: string; avatar: string } | null
+  ban?: { id: string; reason: string; serverId: string } | null
   reason: string
   status: 'pending' | 'approved' | 'denied'
   moderatorId?: string
-  moderatorName?: string
+  moderator?: { id: string; username: string; displayName: string } | null
   moderatorNote?: string
   createdAt: string
   resolvedAt?: string
-  banReason: string
-  banServerName?: string
 }
 
-const mockAppeals = [
-  {
-    id: 'apl_1',
-    banId: 'ban_1',
-    userId: 'usr_3',
-    userName: 'ToxicSlayer',
-    userAvatar: '',
-    reason: 'Küfür etmediğimi düşünüyorum, sadece sohbet ediyordum. Yanlış anlaşıldı.',
-    status: 'pending',
-    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-    banReason: 'Küfür, spam ve diğer kullanıcıları rahatsız etme',
-    banServerName: 'Gaming Hub',
-  },
-  {
-    id: 'apl_2',
-    banId: 'ban_2',
-    userId: 'usr_8',
-    userName: 'BannedUser123',
-    userAvatar: '',
-    reason: 'Hile kullanmadım, sadece iyi bir oyuncuum. Ban yanlış.',
-    status: 'pending',
-    createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-    banReason: 'Hile kullanımı ve sunucu kurallarını ihlal etme',
-    banServerName: 'Dev Talk',
-  },
-  {
-    id: 'apl_3',
-    banId: 'ban_3',
-    userId: 'usr_9',
-    userName: 'SpamBot999',
-    userAvatar: '',
-    reason: 'Ben bot değilim, gerçek bir kullanıcıyım.',
-    status: 'denied',
-    moderatorId: 'usr_4',
-    moderatorName: 'Community Manager',
-    moderatorNote: 'Otomatik sistem tespiti doğrulandı, itiraz reddedildi.',
-    createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    resolvedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-    banReason: 'Otomatik spam tespiti - global ban',
-    banServerName: 'Global',
-  },
-  {
-    id: 'apl_4',
-    banId: 'ban_4',
-    userId: 'usr_10',
-    userName: 'OldBannedUser',
-    userAvatar: '',
-    reason: 'Üzgünüm, tekrar etmeyeceğim. İkinci şans isterim.',
-    status: 'approved',
-    moderatorId: 'usr_4',
-    moderatorName: 'Community Manager',
-    moderatorNote: 'İtiraz kabul edildi, ban kaldırıldı.',
-    createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
-    resolvedAt: new Date(Date.now() - 9 * 24 * 60 * 60 * 1000).toISOString(),
-    banReason: 'Uygunsuz içerik paylaşımı',
-    banServerName: 'Anime Lovers',
-  },
-]
+interface AppealResponse {
+  appeals: Appeal[]
+  total: number
+  page: number
+  pageSize: number
+}
 
 export function AppealsTable() {
-  const [appeals, setAppeals] = React.useState<typeof mockAppeals | null>(null)
+  const [appeals, setAppeals] = React.useState<Appeal[]>([])
   const [loading, setLoading] = React.useState(true)
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
   const [statusFilter, setStatusFilter] = React.useState('')
   const [globalSearch, setGlobalSearch] = React.useState('')
 
-  React.useEffect(() => {
+  const fetchAppeals = React.useCallback(async () => {
     setLoading(true)
-    const timer = setTimeout(() => {
-      setAppeals(mockAppeals)
+    try {
+      const params = new URLSearchParams()
+      params.set('page', String(pagination.pageIndex))
+      params.set('pageSize', String(pagination.pageSize))
+      if (statusFilter) params.set('status', statusFilter)
+      const res = await fetch(`/api/moderation/appeals?${params.toString()}`)
+      if (!res.ok) throw new Error('Failed to fetch appeals')
+      const data: AppealResponse = await res.json()
+      setAppeals(data.appeals)
+    } catch (error) {
+      console.error('[AppealsTable] Fetch error:', error)
+      toast({ title: 'Hata', description: 'İtirazlar yüklenemedi', variant: 'destructive' })
+    } finally {
       setLoading(false)
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [])
+    }
+  }, [pagination.pageIndex, pagination.pageSize, statusFilter])
+
+  React.useEffect(() => {
+    fetchAppeals()
+  }, [fetchAppeals])
 
   const filteredAppeals = React.useMemo(() => {
-    if (!appeals) return []
     const searchTerm = globalSearch.toLowerCase()
     return appeals.filter(appeal => {
       const matchesSearch =
-        appeal.userName.toLowerCase().includes(searchTerm) ||
+        appeal.user?.username?.toLowerCase().includes(searchTerm) ||
+        appeal.user?.displayName?.toLowerCase().includes(searchTerm) ||
         appeal.reason.toLowerCase().includes(searchTerm) ||
-        appeal.banReason.toLowerCase().includes(searchTerm) ||
-        (appeal.banServerName?.toLowerCase().includes(searchTerm) ?? false) ||
+        appeal.ban?.reason?.toLowerCase().includes(searchTerm) ||
+        (appeal.ban?.serverId ? 'global' : '').includes(searchTerm) ||
         appeal.id.toLowerCase().includes(searchTerm)
 
       const matchesStatus = !statusFilter || appeal.status === statusFilter
@@ -139,10 +105,43 @@ export function AppealsTable() {
     })
   }, [appeals, globalSearch, statusFilter])
 
-  const paginatedAppeals = React.useMemo(() => {
-    const start = pagination.pageIndex * pagination.pageSize
-    return filteredAppeals.slice(start, start + pagination.pageSize)
-  }, [filteredAppeals, pagination])
+  const handleResolve = async (appealId: string, status: 'approved' | 'denied') => {
+    const actionLabel = status === 'approved' ? 'Kabul Edildi' : 'Reddedildi'
+    if (!confirm(`Bu itirazı "${actionLabel}" olarak işaretlemek istediğinizden emin misiniz?`)) return
+    try {
+      const res = await fetch('/api/moderation/appeals', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appealId, status }),
+      })
+      if (!res.ok) {
+        const error = await res.json()
+        throw new Error(error.error || 'Failed to resolve appeal')
+      }
+      toast({ title: 'Başarılı', description: `İtiraz ${actionLabel.toLowerCase()} olarak işaretlendi` })
+      fetchAppeals()
+    } catch (error) {
+      console.error('[AppealsTable] Resolve error:', error)
+      toast({ title: 'Hata', description: 'İtiraz işaretlenemedi', variant: 'destructive' })
+    }
+  }
+
+  const copyAppealId = (appealId: string) => {
+    navigator.clipboard.writeText(appealId)
+    toast({ title: 'Kopyalandı', description: 'İtiraz ID panoya kopyalandı' })
+  }
+
+  const statusLabels = {
+    pending: 'Bekliyor',
+    approved: 'Kabul Edildi',
+    denied: 'Reddedildi',
+  }
+
+  const statusVariants = {
+    pending: 'warning',
+    approved: 'success',
+    denied: 'destructive',
+  } as const
 
   if (loading) {
     return (
@@ -168,18 +167,6 @@ export function AppealsTable() {
       </div>
     )
   }
-
-  const statusLabels = {
-    pending: 'Bekliyor',
-    approved: 'Kabul Edildi',
-    denied: 'Reddedildi',
-  }
-
-  const statusVariants = {
-    pending: 'warning',
-    approved: 'success',
-    denied: 'destructive',
-  } as const satisfies Record<Appeal['status'], 'warning' | 'success' | 'destructive'>
 
   return (
     <div className="overflow-x-auto">
@@ -222,43 +209,43 @@ export function AppealsTable() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {paginatedAppeals.length === 0 ? (
+          {filteredAppeals.length === 0 ? (
             <TableRow>
               <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                 İtiraz kaydı bulunamadı
               </TableCell>
             </TableRow>
           ) : (
-            paginatedAppeals.map(appeal => (
+            filteredAppeals.map(appeal => (
               <TableRow key={appeal.id}>
                 <TableCell>
                   <div className="flex items-center gap-3">
-                    <Avatar src={appeal.userAvatar || undefined} name={appeal.userName} size="sm" />
+                    <Avatar src={appeal.user?.avatar || undefined} name={appeal.user?.username || appeal.user?.displayName || 'Bilinmiyor'} size="sm" />
                     <div>
                       <Link href={`/dashboard/users/${appeal.userId}`} className="hover:text-primary">
-                        {appeal.userName}
+                        {appeal.user?.displayName || appeal.user?.username || 'Bilinmiyor'}
                       </Link>
                     </div>
                   </div>
                 </TableCell>
                 <TableCell>
-                  <p className="max-w-xs truncate" title={appeal.banReason}>{appeal.banReason}</p>
+                  <p className="max-w-xs truncate" title={appeal.ban?.reason || ''}>{appeal.ban?.reason || 'Bilinmiyor'}</p>
                 </TableCell>
                 <TableCell>
                   <p className="max-w-xs truncate" title={appeal.reason}>{appeal.reason}</p>
                 </TableCell>
                 <TableCell>
-                  {appeal.banServerName ? (
-                    <Link href={`/dashboard/servers/${appeal.banId}`} className="hover:text-primary">
-                      #{appeal.banServerName}
+                  {appeal.ban?.serverId ? (
+                    <Link href={`/dashboard/servers/${appeal.ban.serverId}`} className="hover:text-primary">
+                      #{appeal.ban.serverId}
                     </Link>
                   ) : (
                     <Badge variant="destructive">Global</Badge>
                   )}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={statusVariants[appeal.status as keyof typeof statusVariants]}>
-                    {statusLabels[appeal.status as keyof typeof statusLabels]}
+                  <Badge variant={statusVariants[appeal.status]}>
+                    {statusLabels[appeal.status]}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">
@@ -276,10 +263,10 @@ export function AppealsTable() {
                     </DropdownMenuItem>
                     {appeal.status === 'pending' && (
                       <>
-                        <DropdownMenuItem onClick={() => handleApprove(appeal.id)}>
+                        <DropdownMenuItem onClick={() => handleResolve(appeal.id, 'approved')}>
                           <CheckCircle className="h-4 w-4" /> Kabul Et
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleDeny(appeal.id)} destructive>
+                        <DropdownMenuItem onClick={() => handleResolve(appeal.id, 'denied')} destructive>
                           <XCircle className="h-4 w-4" /> Reddet
                         </DropdownMenuItem>
                       </>
@@ -315,7 +302,3 @@ export function AppealsTable() {
     </div>
   )
 }
-
-function handleApprove(appealId: string) { console.log('Approve:', appealId) }
-function handleDeny(appealId: string) { console.log('Deny:', appealId) }
-function copyAppealId(appealId: string) { navigator.clipboard.writeText(appealId) }

@@ -182,7 +182,7 @@ export interface VCPreset {
 
 export interface VCAuditLog {
   id: string;
-  serverId: string;
+  serverId?: string; // undefined = global action
   userId: string;
   action: string;
   targetType: 'user' | 'channel' | 'role' | 'server' | 'message';

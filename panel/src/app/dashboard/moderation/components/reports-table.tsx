@@ -12,11 +12,16 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown'
 import { Pagination } from '@/components/ui/pagination'
 import { SkeletonTableRow } from '@/components/ui/skeleton'
 import { Avatar } from '@/components/ui/avatar'
-import { formatRelativeTime, formatNumber, cn, getBadgeVariant } from '@/lib/utils'
+import { formatRelativeTime, getBadgeVariant, cn } from '@/lib/utils'
 import {
   Search,
   MoreHorizontal,
@@ -25,139 +30,82 @@ import {
   XCircle,
   Copy,
   Eye,
-  Edit,
   MessageSquare,
   Users,
   Shield,
   AlertTriangle,
+  Loader2,
 } from 'lucide-react'
+import { toast } from '@/components/ui/toast'
 
 interface Report {
   id: string
   reporterId: string
-  reporterName: string
-  reporterAvatar: string
-  reportedId: string
-  reportedName: string
-  reportedAvatar: string
+  reporter?: { id: string; username: string; displayName: string; avatar: string } | null
+  reportedUserId: string
+  reported?: { id: string; username: string; displayName: string; avatar: string } | null
   serverId?: string
-  serverName?: string
+  server?: { id: string; name: string; icon: string } | null
   channelId?: string
-  channelName?: string
-  messageId?: string
+  channel?: { id: string; name: string; type: string } | null
   reason: string
   description: string
   status: 'pending' | 'reviewing' | 'resolved' | 'dismissed'
   moderatorId?: string
-  moderatorName?: string
+  moderator?: { id: string; username: string; displayName: string } | null
   moderatorNote?: string
   createdAt: string
   resolvedAt?: string
 }
 
-const mockReports: Report[] = [
-  {
-    id: 'rpt_1',
-    reporterId: 'usr_1',
-    reporterName: 'ProGamer2024',
-    reporterAvatar: '',
-    reportedId: 'usr_3',
-    reportedName: 'ToxicSlayer',
-    reportedAvatar: '',
-    serverId: 'srv_1',
-    serverName: 'Gaming Hub',
-    channelId: 'ch_1',
-    channelName: 'general-chat',
-    reason: 'Spam ve flood',
-    description: 'Kullanıcı son 5 dakikada 50+ mesaj gönderdi, sohbeti bozuyor',
-    status: 'pending',
-    createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'rpt_2',
-    reporterId: 'usr_2',
-    reporterName: 'John Developer',
-    reporterAvatar: '',
-    reportedId: 'usr_9',
-    reportedName: 'SpamBot999',
-    reportedAvatar: '',
-    serverId: 'srv_2',
-    serverName: 'Dev Talk',
-    channelId: 'ch_5',
-    channelName: 'code-help',
-    reason: 'Otomatik bot mesajları',
-    description: 'Kullanıcı sürekli aynı mesajı tekrar ediyor, muhtemel bot',
-    status: 'reviewing',
-    moderatorId: 'usr_4',
-    moderatorName: 'Community Manager',
-    createdAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'rpt_3',
-    reporterId: 'usr_5',
-    reporterName: 'NewbieUser',
-    reporterAvatar: '',
-    reportedId: 'usr_10',
-    reportedName: 'OldBannedUser',
-    reportedAvatar: '',
-    serverId: 'srv_3',
-    serverName: 'Anime Lovers',
-    reason: 'Uygunsuz içerik',
-    description: 'Profil resmi ve bannerında uygunsuz görseller var',
-    status: 'resolved',
-    moderatorId: 'usr_4',
-    moderatorName: 'Community Manager',
-    moderatorNote: 'Profil resmi ve banner kaldırıldı, kullanıcı uyarıldı',
-    createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-    resolvedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'rpt_4',
-    reporterId: 'usr_6',
-    reporterName: 'StreamerLive',
-    reporterAvatar: '',
-    reportedId: 'usr_11',
-    reportedName: 'HarasserUser',
-    reportedAvatar: '',
-    serverId: 'srv_4',
-    serverName: 'Music Studio',
-    reason: 'Taciz ve tehdit',
-    description: 'Özel mesajlarda sürekli rahatsız edici mesajlar gönderiyor',
-    status: 'dismissed',
-    moderatorId: 'usr_4',
-    moderatorName: 'Community Manager',
-    moderatorNote: 'Yetersiz kanıt, her iki taraf da uyarıldı',
-    createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-    resolvedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-]
+interface ReportResponse {
+  reports: Report[]
+  total: number
+  page: number
+  pageSize: number
+}
 
 export function ReportsTable() {
-  const [reports, setReports] = React.useState<Report[] | null>(null)
+  const [reports, setReports] = React.useState<Report[]>([])
   const [loading, setLoading] = React.useState(true)
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
   const [statusFilter, setStatusFilter] = React.useState('')
   const [globalSearch, setGlobalSearch] = React.useState('')
 
-  React.useEffect(() => {
+  const fetchReports = React.useCallback(async () => {
     setLoading(true)
-    const timer = setTimeout(() => {
-      setReports(mockReports)
+    try {
+      const params = new URLSearchParams()
+      params.set('page', String(pagination.pageIndex))
+      params.set('pageSize', String(pagination.pageSize))
+      if (statusFilter) params.set('status', statusFilter)
+      const res = await fetch(`/api/moderation/reports?${params.toString()}`)
+      if (!res.ok) throw new Error('Failed to fetch reports')
+      const data: ReportResponse = await res.json()
+      setReports(data.reports)
+    } catch (error) {
+      console.error('[ReportsTable] Fetch error:', error)
+      toast({ title: 'Hata', description: 'Raporlar yüklenemedi', variant: 'destructive' })
+    } finally {
       setLoading(false)
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [])
+    }
+  }, [pagination.pageIndex, pagination.pageSize, statusFilter])
+
+  React.useEffect(() => {
+    fetchReports()
+  }, [fetchReports])
 
   const filteredReports = React.useMemo(() => {
-    if (!reports) return []
     const searchTerm = globalSearch.toLowerCase()
     return reports.filter(report => {
       const matchesSearch =
-        report.reporterName.toLowerCase().includes(searchTerm) ||
-        report.reportedName.toLowerCase().includes(searchTerm) ||
+        report.reporter?.username?.toLowerCase().includes(searchTerm) ||
+        report.reporter?.displayName?.toLowerCase().includes(searchTerm) ||
+        report.reported?.username?.toLowerCase().includes(searchTerm) ||
+        report.reported?.displayName?.toLowerCase().includes(searchTerm) ||
         report.reason.toLowerCase().includes(searchTerm) ||
         report.description.toLowerCase().includes(searchTerm) ||
-        (report.serverName?.toLowerCase().includes(searchTerm) ?? false) ||
+        (report.server?.name?.toLowerCase().includes(searchTerm) ?? false) ||
         report.id.toLowerCase().includes(searchTerm)
 
       const matchesStatus = !statusFilter || report.status === statusFilter
@@ -166,10 +114,45 @@ export function ReportsTable() {
     })
   }, [reports, globalSearch, statusFilter])
 
-  const paginatedReports = React.useMemo(() => {
-    const start = pagination.pageIndex * pagination.pageSize
-    return filteredReports.slice(start, start + pagination.pageSize)
-  }, [filteredReports, pagination])
+  const handleResolve = async (reportId: string, status: 'resolved' | 'dismissed') => {
+    const actionLabel = status === 'resolved' ? 'Çözüldü' : 'Reddedildi'
+    if (!confirm(`Bu raporu "${actionLabel}" olarak işaretlemek istediğinizden emin misiniz?`)) return
+    try {
+      const res = await fetch('/api/moderation/reports', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reportId, status }),
+      })
+      if (!res.ok) {
+        const error = await res.json()
+        throw new Error(error.error || 'Failed to resolve report')
+      }
+      toast({ title: 'Başarılı', description: `Rapor ${actionLabel.toLowerCase()} olarak işaretlendi` })
+      fetchReports()
+    } catch (error) {
+      console.error('[ReportsTable] Resolve error:', error)
+      toast({ title: 'Hata', description: 'Rapor işaretlenemedi', variant: 'destructive' })
+    }
+  }
+
+  const copyReportId = (reportId: string) => {
+    navigator.clipboard.writeText(reportId)
+    toast({ title: 'Kopyalandı', description: 'Rapor ID panoya kopyalandı' })
+  }
+
+  const statusLabels = {
+    pending: 'Bekliyor',
+    reviewing: 'İnceleniyor',
+    resolved: 'Çözüldü',
+    dismissed: 'Reddedildi',
+  }
+
+  const statusVariants = {
+    pending: 'warning',
+    reviewing: 'info',
+    resolved: 'success',
+    dismissed: 'secondary',
+  } as const
 
   if (loading) {
     return (
@@ -195,20 +178,6 @@ export function ReportsTable() {
       </div>
     )
   }
-
-  const statusLabels = {
-    pending: 'Bekliyor',
-    reviewing: 'İnceleniyor',
-    resolved: 'Çözüldü',
-    dismissed: 'Reddedildi',
-  }
-
-  const statusVariants = {
-    pending: 'warning',
-    reviewing: 'info',
-    resolved: 'success',
-    dismissed: 'secondary',
-  } as const
 
   return (
     <div className="overflow-x-auto">
@@ -252,44 +221,44 @@ export function ReportsTable() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {paginatedReports.length === 0 ? (
+          {filteredReports.length === 0 ? (
             <TableRow>
               <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                 Rapor bulunamadı
               </TableCell>
             </TableRow>
           ) : (
-            paginatedReports.map(report => (
+            filteredReports.map(report => (
               <TableRow key={report.id}>
                 <TableCell>
                   <div className="flex items-center gap-3">
-                    <Avatar src={report.reporterAvatar || undefined} name={report.reporterName} size="sm" />
+                    <Avatar src={report.reporter?.avatar || undefined} name={report.reporter?.username || report.reporter?.displayName || 'Bilinmiyor'} size="sm" />
                     <div>
                       <Link href={`/dashboard/users/${report.reporterId}`} className="hover:text-primary">
-                        {report.reporterName}
+                        {report.reporter?.displayName || report.reporter?.username || 'Bilinmiyor'}
                       </Link>
                     </div>
                   </div>
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-3">
-                    <Avatar src={report.reportedAvatar || undefined} name={report.reportedName} size="sm" />
+                    <Avatar src={report.reported?.avatar || undefined} name={report.reported?.username || report.reported?.displayName || 'Bilinmiyor'} size="sm" />
                     <div>
-                      <Link href={`/dashboard/users/${report.reportedId}`} className="hover:text-primary">
-                        {report.reportedName}
+                      <Link href={`/dashboard/users/${report.reportedUserId}`} className="hover:text-primary">
+                        {report.reported?.displayName || report.reported?.username || 'Bilinmiyor'}
                       </Link>
                     </div>
                   </div>
                 </TableCell>
                 <TableCell>
                   <div>
-                    {report.serverName && (
-                      <Link href={`/dashboard/servers/${report.serverId}`} className="hover:text-primary text-sm">
-                        #{report.serverName}
+                    {report.server && (
+                      <Link href={`/dashboard/servers/${report.server.id}`} className="hover:text-primary text-sm">
+                        #{report.server.name}
                       </Link>
                     )}
-                    {report.channelName && (
-                      <p className="text-xs text-muted-foreground">#{report.channelName}</p>
+                    {report.channel && (
+                      <p className="text-xs text-muted-foreground">#{report.channel.name}</p>
                     )}
                   </div>
                 </TableCell>
@@ -317,24 +286,21 @@ export function ReportsTable() {
                     </DropdownMenuItem>
                     {report.status === 'pending' && (
                       <>
-                        <DropdownMenuItem onClick={() => handleReview(report.id)}>
-                          <Shield className="h-4 w-4" /> İncelemeye Al
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleResolve(report.id)}>
+                        <DropdownMenuItem onClick={() => handleResolve(report.id, 'resolved')}>
                           <CheckCircle className="h-4 w-4" /> Çözüldü İşaretle
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleDismiss(report.id)} destructive>
+                        <DropdownMenuItem onClick={() => handleResolve(report.id, 'dismissed')} destructive>
                           <XCircle className="h-4 w-4" /> Reddet
                         </DropdownMenuItem>
                       </>
                     )}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/users/${report.reportedId}`}>
+                    <DropdownMenuItem onClick={() => window.location.href = `/dashboard/users/${report.reportedUserId}`}>
                       <Users className="h-4 w-4" /> Raporu Kullanıcıya Git
                     </DropdownMenuItem>
-                    {report.messageId && (
-                      <DropdownMenuItem onClick={() => window.location.href = `/dashboard/messages/${report.messageId}`}>
-                        <MessageSquare className="h-4 w-4" /> Mesaja Git
+                    {report.channel && (
+                      <DropdownMenuItem onClick={() => window.location.href = `/dashboard/servers/${report.serverId}/channels/${report.channel?.id}`}>
+                        <MessageSquare className="h-4 w-4" /> Kanala Git
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
@@ -361,8 +327,3 @@ export function ReportsTable() {
     </div>
   )
 }
-
-function handleReview(reportId: string) { console.log('Review:', reportId) }
-function handleResolve(reportId: string) { console.log('Resolve:', reportId) }
-function handleDismiss(reportId: string) { console.log('Dismiss:', reportId) }
-function copyReportId(reportId: string) { navigator.clipboard.writeText(reportId) }

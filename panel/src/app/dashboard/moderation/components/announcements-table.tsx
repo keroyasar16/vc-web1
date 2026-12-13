@@ -12,11 +12,16 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown'
 import { Pagination } from '@/components/ui/pagination'
 import { SkeletonTableRow } from '@/components/ui/skeleton'
 import { Avatar } from '@/components/ui/avatar'
-import { formatRelativeTime, formatNumber, cn, getBadgeVariant } from '@/lib/utils'
+import { formatRelativeTime, getBadgeVariant, cn } from '@/lib/utils'
 import {
   Search,
   MoreHorizontal,
@@ -31,15 +36,16 @@ import {
   CheckCircle,
   XCircle,
   Plus,
+  Loader2,
 } from 'lucide-react'
+import { toast } from '@/components/ui/toast'
 
 interface Announcement {
   id: string
   title: string
   content: string
   authorId: string
-  authorName: string
-  authorAvatar: string
+  author?: { id: string; username: string; displayName: string; avatar: string } | null
   target: 'global' | 'server' | 'user'
   targetId?: string
   targetName?: string
@@ -49,84 +55,50 @@ interface Announcement {
   publishedAt?: string
 }
 
-const mockAnnouncements: Announcement[] = [
-  {
-    id: 'anc_1',
-    title: 'Sunucu Bakımı Planlanıyor',
-    content: 'Değerli kullanıcılarımız, 15 Aralık 2024 Pazar günü 02:00-04:00 arası planlı bakım nedeniyle hizmetlerimiz kesintiye uğrayacaktır. Anlayışınız için teşekkürler.',
-    authorId: 'usr_4',
-    authorName: 'Community Manager',
-    authorAvatar: '',
-    target: 'global',
-    priority: 'high',
-    published: true,
-    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-    publishedAt: new Date(Date.now() - 1 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'anc_2',
-    title: 'Yeni Özellikler: Ekran Paylaşımı İyileştirmeleri',
-    content: 'Ekran paylaşımı artık 1080p 60fps destekliyor. Ses paylaşımı da eklendi. Detaylar için #duyurular kanalını kontrol edin.',
-    authorId: 'usr_4',
-    authorName: 'Community Manager',
-    authorAvatar: '',
-    target: 'global',
-    priority: 'normal',
-    published: true,
-    createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-    publishedAt: new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'anc_3',
-    title: 'Gaming Hub - Turnuva Duyurusu',
-    content: 'Bu hafta sonu Valorant turnuvası düzenlenecek. Kayıtlar #turnuva-kayit kanalından yapılabilir. Ödüller: 1. 5000 VC Coin, 2. 3000 VC Coin, 3. 1000 VC Coin.',
-    authorId: 'usr_1',
-    authorName: 'ProGamer2024',
-    authorAvatar: '',
-    target: 'server',
-    targetId: 'srv_1',
-    targetName: 'Gaming Hub',
-    priority: 'normal',
-    published: true,
-    createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    publishedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'anc_4',
-    title: 'Önemli Güvenlik Güncellemesi',
-    content: 'Son güvenlik açığı kapatıldı. Tüm kullanıcılar şifrelerini güncellemelidir. 2FA etkinleştirme şiddetle önerilir.',
-    authorId: 'usr_7',
-    authorName: 'ModerationBot',
-    authorAvatar: '',
-    target: 'global',
-    priority: 'critical',
-    published: false,
-    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
-  },
-]
+interface AnnouncementResponse {
+  announcements: Announcement[]
+}
+
+interface CreateAnnouncementRequest {
+  title: string
+  content: string
+  target: 'global' | 'server' | 'user'
+  targetId?: string
+  priority?: 'low' | 'normal' | 'high' | 'critical'
+}
 
 export function AnnouncementsTable() {
-  const [announcements, setAnnouncements] = React.useState<typeof mockAnnouncements | null>(null)
+  const [announcements, setAnnouncements] = React.useState<Announcement[]>([])
   const [loading, setLoading] = React.useState(true)
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
   const [globalSearch, setGlobalSearch] = React.useState('')
 
-  React.useEffect(() => {
+  const fetchAnnouncements = React.useCallback(async () => {
     setLoading(true)
-    const timer = setTimeout(() => {
-      setAnnouncements(mockAnnouncements)
+    try {
+      const res = await fetch('/api/moderation/announcements')
+      if (!res.ok) throw new Error('Failed to fetch announcements')
+      const data: AnnouncementResponse = await res.json()
+      setAnnouncements(data.announcements)
+    } catch (error) {
+      console.error('[AnnouncementsTable] Fetch error:', error)
+      toast({ title: 'Hata', description: 'Duyurular yüklenemedi', variant: 'destructive' })
+    } finally {
       setLoading(false)
-    }, 500)
-    return () => clearTimeout(timer)
+    }
   }, [])
 
+  React.useEffect(() => {
+    fetchAnnouncements()
+  }, [fetchAnnouncements])
+
   const filteredAnnouncements = React.useMemo(() => {
-    if (!announcements) return []
     const searchTerm = globalSearch.toLowerCase()
     return announcements.filter(anc =>
       anc.title.toLowerCase().includes(searchTerm) ||
       anc.content.toLowerCase().includes(searchTerm) ||
-      anc.authorName.toLowerCase().includes(searchTerm) ||
+      anc.author?.displayName?.toLowerCase().includes(searchTerm) ||
+      anc.author?.username?.toLowerCase().includes(searchTerm) ||
       (anc.targetName?.toLowerCase().includes(searchTerm) ?? false) ||
       anc.id.toLowerCase().includes(searchTerm)
     )
@@ -137,29 +109,43 @@ export function AnnouncementsTable() {
     return filteredAnnouncements.slice(start, start + pagination.pageSize)
   }, [filteredAnnouncements, pagination])
 
-  if (loading) {
-    return (
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Başlık</TableHead>
-              <TableHead>Yazar</TableHead>
-              <TableHead>Hedef</TableHead>
-              <TableHead>Öncelik</TableHead>
-              <TableHead>Durum</TableHead>
-              <TableHead>Tarih</TableHead>
-              <TableHead className="w-32">İşlemler</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {[...Array(5)].map((_, i) => (
-              <SkeletonTableRow key={i} columns={7} />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    )
+  const handleCreateAnnouncement = async () => {
+    const title = prompt('Duyuru başlığı:')
+    if (!title) return
+    const content = prompt('Duyuru içeriği:')
+    if (!content) return
+
+    const target = (prompt('Hedef (global/server/user):') || 'global') as 'global' | 'server' | 'user'
+    let targetId: string | undefined
+    if (target === 'server') {
+      targetId = prompt('Sunucu ID:') || undefined
+    } else if (target === 'user') {
+      targetId = prompt('Kullanıcı ID:') || undefined
+    }
+
+    const priority = (prompt('Öncelik (low/normal/high/critical):') || 'normal') as 'low' | 'normal' | 'high' | 'critical'
+
+    try {
+      const res = await fetch('/api/moderation/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, content, target, targetId, priority }),
+      })
+      if (!res.ok) {
+        const error = await res.json()
+        throw new Error(error.error || 'Failed to create announcement')
+      }
+      toast({ title: 'Başarılı', description: 'Duyuru oluşturuldu' })
+      fetchAnnouncements()
+    } catch (error) {
+      console.error('[AnnouncementsTable] Create error:', error)
+      toast({ title: 'Hata', description: 'Duyuru oluşturulamadı', variant: 'destructive' })
+    }
+  }
+
+  const copyAnnouncementId = (announcementId: string) => {
+    navigator.clipboard.writeText(announcementId)
+    toast({ title: 'Kopyalandı', description: 'Duyuru ID panoya kopyalandı' })
   }
 
   const targetLabels = {
@@ -188,6 +174,31 @@ export function AnnouncementsTable() {
     critical: 'destructive',
   } as const
 
+  if (loading) {
+    return (
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Başlık</TableHead>
+              <TableHead>Yazar</TableHead>
+              <TableHead>Hedef</TableHead>
+              <TableHead>Öncelik</TableHead>
+              <TableHead>Durum</TableHead>
+              <TableHead>Tarih</TableHead>
+              <TableHead className="w-32">İşlemler</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {[...Array(5)].map((_, i) => (
+              <SkeletonTableRow key={i} columns={7} />
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    )
+  }
+
   return (
     <div className="overflow-x-auto">
       <div className="p-4 border-b flex flex-col sm:flex-row gap-4 justify-between">
@@ -202,7 +213,7 @@ export function AnnouncementsTable() {
             aria-label="Duyuru ara"
           />
         </div>
-        <Button className="sm:ml-auto">
+        <Button className="sm:ml-auto" onClick={handleCreateAnnouncement}>
           <Plus className="h-4 w-4 mr-2" />
           Yeni Duyuru
         </Button>
@@ -238,9 +249,9 @@ export function AnnouncementsTable() {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <Avatar src={anc.authorAvatar || undefined} name={anc.authorName} size="sm" />
+                      <Avatar src={anc.author?.avatar || undefined} name={anc.author?.username || anc.author?.displayName || 'Bilinmiyor'} size="sm" />
                       <Link href={`/dashboard/users/${anc.authorId}`} className="hover:text-primary text-sm">
-                        {anc.authorName}
+                        {anc.author?.displayName || anc.author?.username || 'Bilinmiyor'}
                       </Link>
                     </div>
                   </TableCell>
@@ -278,17 +289,12 @@ export function AnnouncementsTable() {
                       <DropdownMenuItem onClick={() => window.location.href = `/dashboard/moderation/announcements/${anc.id}`}>
                         <Eye className="h-4 w-4" /> Detaylar
                       </DropdownMenuItem>
-                      {!anc.published && (
-                        <DropdownMenuItem onClick={() => handlePublish(anc.id)}>
-                          <CheckCircle className="h-4 w-4" /> Yayınla
-                        </DropdownMenuItem>
-                      )}
                       <DropdownMenuItem onClick={() => window.location.href = `/dashboard/moderation/announcements/${anc.id}/edit`}>
                         <Edit className="h-4 w-4" /> Düzenle
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => handleDelete(anc.id)} destructive>
-                        <Trash2 className="h-4 w-4" /> Sil
+                      <DropdownMenuItem onClick={() => copyAnnouncementId(anc.id)}>
+                        <Copy className="h-4 w-4" /> ID Kopyala
                       </DropdownMenuItem>
                     </DropdownMenu>
                   </TableCell>
@@ -311,6 +317,3 @@ export function AnnouncementsTable() {
     </div>
   )
 }
-
-function handlePublish(id: string) { console.log('Publish:', id) }
-function handleDelete(id: string) { console.log('Delete:', id) }

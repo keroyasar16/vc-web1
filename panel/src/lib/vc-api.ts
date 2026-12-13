@@ -51,11 +51,24 @@ async function loadStore(force = false): Promise<VCStore> {
   }
 }
 
+async function writeStore(store: VCStore): Promise<void> {
+  try {
+    // Use atomic write: write to temp file then rename
+    const tempPath = STORE_PATH + '.tmp'
+    await fs.writeFile(tempPath, JSON.stringify(store, null, 2), 'utf-8')
+    await fs.rename(tempPath, STORE_PATH)
+    // Update cache after successful write
+    storeCache = store
+    cacheTimestamp = Date.now()
+  } catch (error) {
+    console.error('[VC-API] Failed to write store:', error)
+    throw error
+  }
+}
+
 function saveStore(store: VCStore): void {
   storeCache = store
   cacheTimestamp = Date.now()
-  // Note: Actual file write should go through VC server's atomic writer
-  // This is read-only for the panel
 }
 
 // ==================== USER QUERIES ====================
@@ -527,10 +540,12 @@ export function disconnectWebSocket(): void {
   }
 }
 
-// ==================== SERVER ACTIONS (require VC server API) ====================
+// ==================== SERVER ACTIONS (write to store.json) ====================
 
-// These would call the VC server's HTTP API endpoints
-// For now, they're placeholders - actual implementation depends on VC server's API
+// Generate unique IDs
+function generateId(prefix = ''): string {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).substring(2, 9)}`
+}
 
 export async function banUser(
   userId: string,
@@ -539,24 +554,187 @@ export async function banUser(
   reason: string,
   expiresAt?: string
 ): Promise<{ success: boolean; ban?: VCBan; error?: string }> {
-  // TODO: Call VC server API
-  console.log('[VC-API] banUser:', { userId, serverId, moderatorId, reason, expiresAt })
-  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+  try {
+    const store = await loadStore(true) // Force fresh load
+
+    // Check if user exists
+    const user = store.users.find(u => u.id === userId)
+    if (!user) {
+      return { success: false, error: 'User not found' }
+    }
+
+    // Check if already banned (active ban)
+    const existingBan = store.control?.bans.find(b => b.userId === userId && b.active && (!b.expiresAt || new Date(b.expiresAt).getTime() > Date.now()))
+    if (existingBan) {
+      return { success: false, error: 'User is already banned' }
+    }
+
+    const ban: VCBan = {
+      id: generateId('ban_'),
+      userId,
+      serverId,
+      moderatorId,
+      reason,
+      createdAt: new Date().toISOString(),
+      expiresAt,
+      active: true,
+    }
+
+    if (!store.control) {
+      store.control = {
+        bans: [],
+        audit: [],
+        reports: [],
+        appeals: [],
+        announcements: [],
+        emergency: { registration: false, serverCreation: false },
+        ipEvents: [],
+        ipBlocks: [],
+      }
+    }
+
+    store.control.bans.push(ban)
+
+    // Add audit log
+    store.control.audit.push({
+      id: generateId('audit_'),
+      action: 'ban_user',
+      userId: moderatorId,
+      targetId: userId,
+      targetType: 'user',
+      serverId,
+      changes: { reason: { old: undefined, new: reason }, expiresAt: { old: undefined, new: expiresAt } },
+      createdAt: new Date().toISOString(),
+    })
+
+    await writeStore(store)
+    console.log('[VC-API] banUser success:', ban.id)
+    return { success: true, ban }
+  } catch (error) {
+    console.error('[VC-API] banUser error:', error)
+    return { success: false, error: 'Failed to ban user' }
+  }
 }
 
 export async function unbanUser(banId: string, moderatorId: string): Promise<{ success: boolean; error?: string }> {
-  console.log('[VC-API] unbanUser:', { banId, moderatorId })
-  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+  try {
+    const store = await loadStore(true)
+
+    const banIndex = store.control?.bans.findIndex(b => b.id === banId)
+    if (banIndex === undefined || banIndex === -1) {
+      return { success: false, error: 'Ban not found' }
+    }
+
+    const ban = store.control!.bans[banIndex]
+    ban.active = false
+
+    // Add audit log
+    if (store.control) {
+      store.control.audit.push({
+        id: generateId('audit_'),
+        action: 'unban_user',
+        userId: moderatorId,
+        targetId: ban.userId,
+        targetType: 'user',
+        serverId: ban.serverId,
+        changes: { banId: { old: undefined, new: banId } },
+        createdAt: new Date().toISOString(),
+      })
+    }
+
+    await writeStore(store)
+    console.log('[VC-API] unbanUser success:', banId)
+    return { success: true }
+  } catch (error) {
+    console.error('[VC-API] unbanUser error:', error)
+    return { success: false, error: 'Failed to unban user' }
+  }
 }
 
 export async function resolveReport(reportId: string, moderatorId: string, status: 'resolved' | 'dismissed', note?: string): Promise<{ success: boolean; error?: string }> {
-  console.log('[VC-API] resolveReport:', { reportId, moderatorId, status, note })
-  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+  try {
+    const store = await loadStore(true)
+
+    const reportIndex = store.control?.reports.findIndex(r => r.id === reportId)
+    if (reportIndex === undefined || reportIndex === -1) {
+      return { success: false, error: 'Report not found' }
+    }
+
+    const report = store.control!.reports[reportIndex]
+    report.status = status
+    report.resolvedAt = new Date().toISOString()
+    report.moderatorId = moderatorId
+    if (note) report.moderatorNote = note
+
+    // Add audit log
+    if (store.control) {
+      store.control.audit.push({
+        id: generateId('audit_'),
+        action: status === 'resolved' ? 'resolve_report' : 'dismiss_report',
+        userId: moderatorId,
+        targetId: report.reportedUserId,
+        targetType: 'user',
+        serverId: report.serverId,
+        changes: { reportId: { old: undefined, new: reportId }, status: { old: undefined, new: status }, note: { old: undefined, new: note } },
+        createdAt: new Date().toISOString(),
+      })
+    }
+
+    await writeStore(store)
+    console.log('[VC-API] resolveReport success:', reportId, status)
+    return { success: true }
+  } catch (error) {
+    console.error('[VC-API] resolveReport error:', error)
+    return { success: false, error: 'Failed to resolve report' }
+  }
 }
 
 export async function resolveAppeal(appealId: string, moderatorId: string, status: 'approved' | 'denied', note?: string): Promise<{ success: boolean; error?: string }> {
-  console.log('[VC-API] resolveAppeal:', { appealId, moderatorId, status, note })
-  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+  try {
+    const store = await loadStore(true)
+
+    const appealIndex = store.control?.appeals.findIndex(a => a.id === appealId)
+    if (appealIndex === undefined || appealIndex === -1) {
+      return { success: false, error: 'Appeal not found' }
+    }
+
+    const appeal = store.control!.appeals[appealIndex]
+    appeal.status = status
+    appeal.resolvedAt = new Date().toISOString()
+    appeal.moderatorId = moderatorId
+    if (note) appeal.moderatorNote = note
+
+    // If approved, also deactivate the associated ban
+    let serverId: string | undefined
+    if (status === 'approved' && appeal.banId) {
+      const ban = store.control!.bans.find(b => b.id === appeal.banId)
+      if (ban) {
+        ban.active = false
+        serverId = ban.serverId
+      }
+    }
+
+    // Add audit log
+    if (store.control) {
+      store.control.audit.push({
+        id: generateId('audit_'),
+        action: status === 'approved' ? 'approve_appeal' : 'deny_appeal',
+        userId: moderatorId,
+        targetId: appeal.userId,
+        targetType: 'user',
+        serverId,
+        changes: { appealId: { old: undefined, new: appealId }, status: { old: undefined, new: status }, note: { old: undefined, new: note } },
+        createdAt: new Date().toISOString(),
+      })
+    }
+
+    await writeStore(store)
+    console.log('[VC-API] resolveAppeal success:', appealId, status)
+    return { success: true }
+  } catch (error) {
+    console.error('[VC-API] resolveAppeal error:', error)
+    return { success: false, error: 'Failed to resolve appeal' }
+  }
 }
 
 export async function createAnnouncement(
@@ -567,23 +745,184 @@ export async function createAnnouncement(
   targetId?: string,
   priority: 'low' | 'normal' | 'high' | 'critical' = 'normal'
 ): Promise<{ success: boolean; announcement?: VCAnnouncement; error?: string }> {
-  console.log('[VC-API] createAnnouncement:', { title, content, authorId, target, targetId, priority })
-  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+  try {
+    const store = await loadStore(true)
+
+    const announcement: VCAnnouncement = {
+      id: generateId('ann_'),
+      title,
+      content,
+      authorId,
+      target,
+      targetId,
+      priority,
+      published: true,
+      publishedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    }
+
+    if (!store.control) {
+      store.control = {
+        bans: [],
+        audit: [],
+        reports: [],
+        appeals: [],
+        announcements: [],
+        emergency: { registration: false, serverCreation: false },
+        ipEvents: [],
+        ipBlocks: [],
+      }
+    }
+
+    store.control.announcements.push(announcement)
+
+    // Add audit log
+    store.control.audit.push({
+      id: generateId('audit_'),
+      action: 'create_announcement',
+      userId: authorId,
+      targetId: targetId || 'global',
+      targetType: target === 'server' ? 'server' : target === 'user' ? 'user' : 'server',
+      serverId: target === 'server' ? targetId : undefined,
+      changes: { title: { old: undefined, new: title }, target: { old: undefined, new: target }, priority: { old: undefined, new: priority } },
+      createdAt: new Date().toISOString(),
+    })
+
+    await writeStore(store)
+    console.log('[VC-API] createAnnouncement success:', announcement.id)
+    return { success: true, announcement }
+  } catch (error) {
+    console.error('[VC-API] createAnnouncement error:', error)
+    return { success: false, error: 'Failed to create announcement' }
+  }
 }
 
 export async function blockIp(ip: string, moderatorId: string, reason: string, expiresAt?: string): Promise<{ success: boolean; error?: string }> {
-  console.log('[VC-API] blockIp:', { ip, moderatorId, reason, expiresAt })
-  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+  try {
+    const store = await loadStore(true)
+
+    // Check if already blocked
+    const existingBlock = store.control?.ipBlocks.find(b => b.ip === ip && b.active && (!b.expiresAt || new Date(b.expiresAt).getTime() > Date.now()))
+    if (existingBlock) {
+      return { success: false, error: 'IP is already blocked' }
+    }
+
+    const block = {
+      id: generateId('ipblock_'),
+      ip,
+      moderatorId,
+      reason,
+      createdAt: new Date().toISOString(),
+      expiresAt,
+      active: true,
+    } as import('@/types').VCIpBlock
+
+    if (!store.control) {
+      store.control = {
+        bans: [],
+        audit: [],
+        reports: [],
+        appeals: [],
+        announcements: [],
+        emergency: { registration: false, serverCreation: false },
+        ipEvents: [],
+        ipBlocks: [],
+      }
+    }
+
+    store.control.ipBlocks.push(block)
+
+    // Add audit log
+    store.control.audit.push({
+      id: generateId('audit_'),
+      action: 'block_ip',
+      userId: moderatorId,
+      targetId: ip,
+      targetType: 'user',
+      changes: { reason: { old: undefined, new: reason }, expiresAt: { old: undefined, new: expiresAt } },
+      createdAt: new Date().toISOString(),
+    })
+
+    await writeStore(store)
+    console.log('[VC-API] blockIp success:', ip)
+    return { success: true }
+  } catch (error) {
+    console.error('[VC-API] blockIp error:', error)
+    return { success: false, error: 'Failed to block IP' }
+  }
 }
 
 export async function unblockIp(ip: string, moderatorId: string): Promise<{ success: boolean; error?: string }> {
-  console.log('[VC-API] unblockIp:', { ip, moderatorId })
-  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+  try {
+    const store = await loadStore(true)
+
+    const blockIndex = store.control?.ipBlocks.findIndex(b => b.ip === ip && b.active)
+    if (blockIndex === undefined || blockIndex === -1) {
+      return { success: false, error: 'IP block not found' }
+    }
+
+    const block = store.control!.ipBlocks[blockIndex]
+    block.active = false
+
+    // Add audit log
+    if (store.control) {
+      store.control.audit.push({
+        id: generateId('audit_'),
+        action: 'unblock_ip',
+        userId: moderatorId,
+        targetId: ip,
+        targetType: 'user',
+        changes: { blockId: { old: undefined, new: block.id } },
+        createdAt: new Date().toISOString(),
+      })
+    }
+
+    await writeStore(store)
+    console.log('[VC-API] unblockIp success:', ip)
+    return { success: true }
+  } catch (error) {
+    console.error('[VC-API] unblockIp error:', error)
+    return { success: false, error: 'Failed to unblock IP' }
+  }
 }
 
 export async function toggleEmergencyMode(type: 'registration' | 'serverCreation', enabled: boolean, moderatorId: string): Promise<{ success: boolean; error?: string }> {
-  console.log('[VC-API] toggleEmergencyMode:', { type, enabled, moderatorId })
-  return { success: false, error: 'Not implemented - requires VC server API endpoint' }
+  try {
+    const store = await loadStore(true)
+
+    if (!store.control) {
+      store.control = {
+        bans: [],
+        audit: [],
+        reports: [],
+        appeals: [],
+        announcements: [],
+        emergency: { registration: false, serverCreation: false },
+        ipEvents: [],
+        ipBlocks: [],
+      }
+    }
+
+    store.control.emergency[type] = enabled
+
+    // Add audit log
+    store.control.audit.push({
+      id: generateId('audit_'),
+      action: 'toggle_emergency_mode',
+      userId: moderatorId,
+      targetId: type,
+      targetType: 'server',
+      changes: { type: { old: undefined, new: type }, enabled: { old: undefined, new: enabled } },
+      createdAt: new Date().toISOString(),
+    })
+
+    await writeStore(store)
+    console.log('[VC-API] toggleEmergencyMode success:', type, enabled)
+    return { success: true }
+  } catch (error) {
+    console.error('[VC-API] toggleEmergencyMode error:', error)
+    return { success: false, error: 'Failed to toggle emergency mode' }
+  }
 }
 
 // ==================== ENRICHED USER QUERIES ====================

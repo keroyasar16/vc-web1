@@ -36,23 +36,32 @@ import {
   Edit,
   Trash2,
   Key,
+  CheckCircle,
+  XCircle,
+  WifiOff,
+  Megaphone,
 } from 'lucide-react'
+import { toast } from '@/components/ui/toast'
 
 interface AuditLog {
   id: string
-  serverId: string
-  serverName: string
-  userId: string
-  userName: string
-  userAvatar: string
   action: string
-  targetType: 'user' | 'channel' | 'role' | 'server' | 'message'
+  moderatorId: string
+  moderator?: { id: string; username: string; displayName: string; avatar: string } | null
   targetId: string
-  targetName: string
-  changes?: Record<string, { old: unknown; new: unknown }>
-  reason?: string
-  ip?: string
+  targetName?: string
+  targetType: 'user' | 'channel' | 'role' | 'server' | 'message'
+  serverId?: string
+  server?: { id: string; name: string; icon: string } | null
+  details?: Record<string, unknown>
   createdAt: string
+}
+
+interface AuditLogResponse {
+  logs: AuditLog[]
+  total: number
+  page: number
+  pageSize: number
 }
 
 const actionIcons: Record<string, React.ElementType> = {
@@ -72,6 +81,16 @@ const actionIcons: Record<string, React.ElementType> = {
   'message_delete': Trash2,
   'message_pin': MessageSquare,
   'permission_update': Key,
+  'ban_user': Ban,
+  'unban_user': UserPlus,
+  'resolve_report': CheckCircle,
+  'dismiss_report': XCircle,
+  'approve_appeal': CheckCircle,
+  'deny_appeal': XCircle,
+  'create_announcement': Megaphone,
+  'block_ip': WifiOff,
+  'unblock_ip': WifiOff,
+  'toggle_emergency_mode': Settings,
 }
 
 const actionLabels: Record<string, string> = {
@@ -91,106 +110,58 @@ const actionLabels: Record<string, string> = {
   'message_delete': 'Mesaj Silindi',
   'message_pin': 'Mesaj Sabitlendi',
   'permission_update': 'İzinler Güncellendi',
+  'ban_user': 'Kullanıcı Banlandı',
+  'unban_user': 'Kullanıcı Banı Kaldırıldı',
+  'resolve_report': 'Rapor Çözüldü',
+  'dismiss_report': 'Rapor Reddedildi',
+  'approve_appeal': 'İtiraz Kabul Edildi',
+  'deny_appeal': 'İtiraz Reddedildi',
+  'create_announcement': 'Duyuru Oluşturuldu',
+  'block_ip': 'IP Engellendi',
+  'unblock_ip': 'IP Engellemesi Kaldırıldı',
+  'toggle_emergency_mode': 'Acil Durum Modu Değiştirildi',
 }
 
-const mockAuditLogs: AuditLog[] = [
-  {
-    id: 'aud_1',
-    serverId: 'srv_1',
-    serverName: 'Gaming Hub',
-    userId: 'usr_4',
-    userName: 'Community Manager',
-    userAvatar: '',
-    action: 'channel_create',
-    targetType: 'channel',
-    targetId: 'ch_new',
-    targetName: 'yeni-kanal',
-    createdAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'aud_2',
-    serverId: 'srv_1',
-    serverName: 'Gaming Hub',
-    userId: 'usr_4',
-    userName: 'Community Manager',
-    userAvatar: '',
-    action: 'role_update',
-    targetType: 'role',
-    targetId: 'role_mod',
-    targetName: 'Moderatör',
-    changes: { permissions: { old: ['manage_messages'], new: ['manage_messages', 'kick_members'] } },
-    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'aud_3',
-    serverId: 'srv_2',
-    serverName: 'Dev Talk',
-    userId: 'usr_2',
-    userName: 'John Developer',
-    userAvatar: '',
-    action: 'user_ban',
-    targetType: 'user',
-    targetId: 'usr_12',
-    targetName: 'BadUser',
-    reason: 'Spam ve kurallar ihlali',
-    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'aud_4',
-    serverId: 'srv_3',
-    serverName: 'Anime Lovers',
-    userId: 'usr_1',
-    userName: 'ProGamer2024',
-    userAvatar: '',
-    action: 'server_update',
-    targetType: 'server',
-    targetId: 'srv_3',
-    targetName: 'Anime Lovers',
-    changes: { name: { old: 'Anime Club', new: 'Anime Lovers' } },
-    createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'aud_5',
-    serverId: 'srv_1',
-    serverName: 'Gaming Hub',
-    userId: 'usr_7',
-    userName: 'ModerationBot',
-    userAvatar: '',
-    action: 'message_delete',
-    targetType: 'message',
-    targetId: 'msg_123',
-    targetName: 'Spam mesajı',
-    reason: 'Otomatik spam filtresi',
-    createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-  },
-]
-
 export function AuditLogsTable() {
-  const [logs, setLogs] = React.useState<typeof mockAuditLogs | null>(null)
+  const [logs, setLogs] = React.useState<AuditLog[]>([])
   const [loading, setLoading] = React.useState(true)
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 15 })
   const [globalSearch, setGlobalSearch] = React.useState('')
   const [actionFilter, setActionFilter] = React.useState('')
+  const [serverId, setServerId] = React.useState<string | undefined>()
+
+  const fetchLogs = React.useCallback(async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams()
+      params.set('page', String(pagination.pageIndex))
+      params.set('pageSize', String(pagination.pageSize))
+      if (serverId) params.set('serverId', serverId)
+      const res = await fetch(`/api/moderation/audit?${params.toString()}`)
+      if (!res.ok) throw new Error('Failed to fetch audit logs')
+      const data: AuditLogResponse = await res.json()
+      setLogs(data.logs)
+    } catch (error) {
+      console.error('[AuditLogsTable] Fetch error:', error)
+      toast({ title: 'Hata', description: 'Denetim kayıtları yüklenemedi', variant: 'destructive' })
+    } finally {
+      setLoading(false)
+    }
+  }, [pagination.pageIndex, pagination.pageSize, serverId])
 
   React.useEffect(() => {
-    setLoading(true)
-    const timer = setTimeout(() => {
-      setLogs(mockAuditLogs)
-      setLoading(false)
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [])
+    fetchLogs()
+  }, [fetchLogs])
 
   const filteredLogs = React.useMemo(() => {
-    if (!logs) return []
     const searchTerm = globalSearch.toLowerCase()
     return logs.filter(log => {
       const matchesSearch =
-        log.userName.toLowerCase().includes(searchTerm) ||
-        log.targetName.toLowerCase().includes(searchTerm) ||
+        log.moderator?.username?.toLowerCase().includes(searchTerm) ||
+        log.moderator?.displayName?.toLowerCase().includes(searchTerm) ||
+        log.targetName?.toLowerCase().includes(searchTerm) ||
         log.action.toLowerCase().includes(searchTerm) ||
-        log.serverName.toLowerCase().includes(searchTerm) ||
-        (log.reason?.toLowerCase().includes(searchTerm) ?? false) ||
+        log.server?.name?.toLowerCase().includes(searchTerm) ||
         log.id.toLowerCase().includes(searchTerm)
 
       const matchesAction = !actionFilter || log.action === actionFilter
@@ -205,7 +176,6 @@ export function AuditLogsTable() {
   }, [filteredLogs, pagination])
 
   const allActions = React.useMemo(() => {
-    if (!logs) return []
     const actions = [...new Set(logs.map(l => l.action))]
     return actions.sort()
   }, [logs])
@@ -295,28 +265,34 @@ export function AuditLogsTable() {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <Avatar src={log.userAvatar || undefined} name={log.userName} size="sm" />
-                      <Link href={`/dashboard/users/${log.userId}`} className="hover:text-primary text-sm">
-                        {log.userName}
+                      <Avatar src={log.moderator?.avatar || undefined} name={log.moderator?.username || log.moderator?.displayName || 'Bilinmiyor'} size="sm" />
+                      <Link href={`/dashboard/users/${log.moderatorId}`} className="hover:text-primary text-sm">
+                        {log.moderator?.displayName || log.moderator?.username || 'Bilinmiyor'}
                       </Link>
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Link href={`/dashboard/servers/${log.serverId}`} className="hover:text-primary text-sm">
-                      #{log.serverName}
-                    </Link>
+                    {log.server ? (
+                      <Link href={`/dashboard/servers/${log.server.id}`} className="hover:text-primary text-sm">
+                        #{log.server.name}
+                      </Link>
+                    ) : (
+                      <span className="text-muted-foreground text-sm">Global</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <Badge variant="outline" className="text-xs">{log.targetType}</Badge>
-                      <Link href={`/dashboard/${log.targetType}s/${log.targetId}`} className="hover:text-primary text-sm">
-                        {log.targetName}
-                      </Link>
+                      {log.targetName && (
+                        <Link href={`/dashboard/${log.targetType}s/${log.targetId}`} className="hover:text-primary text-sm">
+                          {log.targetName}
+                        </Link>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell>
-                    {log.changes ? (
-                      <Button variant="ghost" size="icon" className="h-8 w-8 p-0">
+                    {log.details ? (
+                      <Button variant="ghost" size="icon" className="h-8 w-8 p-0" onClick={() => showDetails(log.details)}>
                         <FileText className="h-4 w-4" />
                       </Button>
                     ) : (
@@ -344,4 +320,8 @@ export function AuditLogsTable() {
       </div>
     </div>
   )
+}
+
+function showDetails(details: Record<string, unknown> | undefined) {
+  if (details) alert(JSON.stringify(details, null, 2))
 }

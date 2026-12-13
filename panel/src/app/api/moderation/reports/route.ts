@@ -50,3 +50,31 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const session = await getAuthSession()
+    if (!session?.user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const body = await request.json()
+    const { reportId, status, note } = body
+
+    if (!reportId || !status || !['resolved', 'dismissed'].includes(status)) {
+      return NextResponse.json({ error: 'reportId and valid status (resolved/dismissed) are required' }, { status: 400 })
+    }
+
+    const { vcApi } = await import('@/lib/vc-api')
+    const result = await vcApi.resolveReport(reportId, session.user.id, status, note)
+
+    if (!result.success) {
+      return NextResponse.json({ error: result.error }, { status: 400 })
+    }
+
+    return NextResponse.json({ success: true })
+  } catch (error) {
+    console.error('[API] Resolve report error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
