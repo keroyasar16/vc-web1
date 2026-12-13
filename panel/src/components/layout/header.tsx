@@ -92,7 +92,7 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
           </Link>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           {/* Theme Toggle */}
           <button
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -103,8 +103,8 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
             <Moon className="h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
           </button>
 
-          {/* Notifications */}
-          <DropdownMenu>
+          {/* Notifications - aligned right */}
+          <DropdownMenu align="end" sideOffset={5}>
             <DropdownMenuTrigger>
               <button className="btn-ghost btn-icon relative" aria-label="Bildirimler">
                 <Bell className="h-5 w-5" />
@@ -165,8 +165,8 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
             )}
           </DropdownMenu>
 
-          {/* User Menu */}
-          <DropdownMenu>
+          {/* User Menu - aligned right, next to notifications */}
+          <DropdownMenu align="end" sideOffset={5}>
             <DropdownMenuTrigger className="gap-2">
               <Avatar
                 src={session?.user?.image}

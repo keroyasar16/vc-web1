@@ -9,15 +9,14 @@ import {
   TableRow,
   TableHead,
   TableCell,
-  TableCaption,
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
-import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown'
 import { Pagination } from '@/components/ui/pagination'
 import { SkeletonTableRow } from '@/components/ui/skeleton'
-import { formatRelativeTime, getBadgeVariant, cn, formatNumber } from '@/lib/utils'
+import { Avatar } from '@/components/ui/avatar'
+import { formatRelativeTime, formatNumber, cn } from '@/lib/utils'
 import {
   Search,
   Filter,
@@ -50,172 +49,62 @@ interface User {
   role: 'user' | 'moderator' | 'admin'
 }
 
-const mockUsers: User[] = [
-  {
-    id: 'usr_1',
-    username: 'progamer2024',
-    displayName: 'ProGamer2024',
-    email: 'progamer@example.com',
-    avatar: '',
-    createdAt: '2024-01-15T10:30:00Z',
-    lastSeen: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-    isOnline: true,
-    isBanned: false,
-    isVerified: true,
-    friendsCount: 42,
-    serversCount: 8,
-    role: 'user',
-  },
-  {
-    id: 'usr_2',
-    username: 'dev_john',
-    displayName: 'John Developer',
-    email: 'john@dev.io',
-    avatar: '',
-    createdAt: '2023-11-20T14:22:00Z',
-    lastSeen: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-    isOnline: false,
-    isBanned: false,
-    isVerified: true,
-    friendsCount: 156,
-    serversCount: 23,
-    role: 'moderator',
-  },
-  {
-    id: 'usr_3',
-    username: 'toxicslayer',
-    displayName: 'ToxicSlayer',
-    email: 'toxic@game.com',
-    avatar: '',
-    createdAt: '2024-02-01T09:15:00Z',
-    lastSeen: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
-    isOnline: true,
-    isBanned: true,
-    isVerified: false,
-    friendsCount: 3,
-    serversCount: 1,
-    role: 'user',
-  },
-  {
-    id: 'usr_4',
-    username: 'community_mgr',
-    displayName: 'Community Manager',
-    email: 'cm@vcchats.com',
-    avatar: '',
-    createdAt: '2023-08-10T16:45:00Z',
-    lastSeen: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
-    isOnline: true,
-    isBanned: false,
-    isVerified: true,
-    friendsCount: 523,
-    serversCount: 45,
-    role: 'admin',
-  },
-  {
-    id: 'usr_5',
-    username: 'newbie_user',
-    displayName: 'NewbieUser',
-    email: 'newbie@mail.com',
-    avatar: '',
-    createdAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
-    lastSeen: new Date(Date.now() - 1 * 60 * 60 * 1000).toISOString(),
-    isOnline: true,
-    isBanned: false,
-    isVerified: false,
-    friendsCount: 0,
-    serversCount: 0,
-    role: 'user',
-  },
-  {
-    id: 'usr_6',
-    username: 'streamer_live',
-    displayName: 'StreamerLive',
-    email: 'streamer@twitch.tv',
-    avatar: '',
-    createdAt: '2023-12-05T11:20:00Z',
-    lastSeen: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    isOnline: false,
-    isBanned: false,
-    isVerified: true,
-    friendsCount: 1240,
-    serversCount: 12,
-    role: 'user',
-  },
-  {
-    id: 'usr_7',
-    username: 'bot_account',
-    displayName: 'ModerationBot',
-    email: 'bot@vcchats.com',
-    avatar: '',
-    createdAt: '2023-06-01T00:00:00Z',
-    lastSeen: new Date().toISOString(),
-    isOnline: true,
-    isBanned: false,
-    isVerified: true,
-    friendsCount: 0,
-    serversCount: 150,
-    role: 'moderator',
-  },
-  {
-    id: 'usr_8',
-    username: 'banned_user',
-    displayName: 'BannedUser123',
-    email: 'banned@example.com',
-    avatar: '',
-    createdAt: '2024-01-20T13:30:00Z',
-    lastSeen: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-    isOnline: false,
-    isBanned: true,
-    isVerified: false,
-    friendsCount: 12,
-    serversCount: 3,
-    role: 'user',
-  },
-]
+interface UsersResponse {
+  users: User[]
+  total: number
+  page: number
+  pageSize: number
+}
 
 export function UsersTable() {
-  const [users, setUsers] = React.useState<User[] | null>(null)
+  const [users, setUsers] = React.useState<User[]>([])
   const [loading, setLoading] = React.useState(true)
-  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
-  const [sorting, setSorting] = React.useState<{ id: string; desc: boolean }>({ id: 'createdAt', desc: true })
-  const [filters, setFilters] = React.useState<Record<string, string>>({})
+  const [error, setError] = React.useState<string | null>(null)
+  const [total, setTotal] = React.useState(0)
+
   const [globalSearch, setGlobalSearch] = React.useState('')
+  const [filters, setFilters] = React.useState<{ role?: string; status?: string }>({})
+  const [sorting, setSorting] = React.useState<{ id: string; desc: boolean }>({ id: 'createdAt', desc: true })
+  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 20 })
 
   React.useEffect(() => {
-    setLoading(true)
-    const timer = setTimeout(() => {
-      setUsers(mockUsers)
-      setLoading(false)
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [])
+    let mounted = true
 
-  // Filter users
-  const filteredUsers = React.useMemo(() => {
-    if (!users) return []
-    return users.filter(user => {
-      const searchTerm = globalSearch.toLowerCase()
-      const matchesSearch =
-        user.username.toLowerCase().includes(searchTerm) ||
-        user.displayName.toLowerCase().includes(searchTerm) ||
-        user.email.toLowerCase().includes(searchTerm) ||
-        user.id.toLowerCase().includes(searchTerm)
+    async function fetchUsers() {
+      try {
+        setLoading(true)
+        const params = new URLSearchParams()
+        params.set('page', pagination.pageIndex.toString())
+        params.set('pageSize', pagination.pageSize.toString())
+        if (globalSearch) params.set('search', globalSearch)
+        params.set('sortBy', sorting.id)
+        params.set('sortDesc', sorting.desc.toString())
 
-      const matchesRole = !filters.role || user.role === filters.role
-      const matchesStatus = !filters.status ||
-        (filters.status === 'online' && user.isOnline) ||
-        (filters.status === 'offline' && !user.isOnline) ||
-        (filters.status === 'banned' && user.isBanned) ||
-        (filters.status === 'verified' && user.isVerified)
+        const response = await fetch(`/api/users?${params.toString()}`)
+        if (!response.ok) throw new Error('Failed to fetch users')
+        const data: UsersResponse = await response.json()
 
-      return matchesSearch && matchesRole && matchesStatus
-    })
-  }, [users, globalSearch, filters])
+        if (mounted) {
+          setUsers(data.users)
+          setTotal(data.total)
+          setLoading(false)
+        }
+      } catch (err) {
+        if (mounted) {
+          setError(err instanceof Error ? err.message : 'Error')
+          setLoading(false)
+        }
+      }
+    }
 
-  // Sort users
+    fetchUsers()
+    return () => { mounted = false }
+  }, [pagination.pageIndex, pagination.pageSize, globalSearch, sorting])
+
+  // Sort users (server-side sorting is done, but we keep this for local fallback)
   const sortedUsers = React.useMemo(() => {
-    if (!filteredUsers.length) return []
-    return [...filteredUsers].sort((a, b) => {
+    if (!users.length) return []
+    return [...users].sort((a, b) => {
       const key = sorting.id as keyof User
       const aVal = a[key]
       const bVal = b[key]
@@ -226,13 +115,7 @@ export function UsersTable() {
       if (aVal > bVal) return sorting.desc ? -1 : 1
       return 0
     })
-  }, [filteredUsers, sorting])
-
-  // Paginate
-  const paginatedUsers = React.useMemo(() => {
-    const start = pagination.pageIndex * pagination.pageSize
-    return sortedUsers.slice(start, start + pagination.pageSize)
-  }, [sortedUsers, pagination])
+  }, [users, sorting])
 
   if (loading) {
     return (
@@ -256,6 +139,14 @@ export function UsersTable() {
             ))}
           </TableBody>
         </Table>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="p-8 text-center text-red-500">
+        Kullanıcılar yüklenemedi: {error}
       </div>
     )
   }
@@ -321,14 +212,14 @@ export function UsersTable() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {paginatedUsers.length === 0 ? (
+          {sortedUsers.length === 0 ? (
             <TableRow>
               <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                 Kullanıcı bulunamadı
               </TableCell>
             </TableRow>
           ) : (
-            paginatedUsers.map(user => (
+            sortedUsers.map(user => (
               <TableRow key={user.id}>
                 <TableCell className="font-medium">
                   <div className="flex items-center gap-3">
@@ -431,7 +322,7 @@ export function UsersTable() {
         <Pagination
           page={pagination.pageIndex}
           pageSize={pagination.pageSize}
-          total={sortedUsers.length}
+          total={total}
           onPageChange={page => setPagination(prev => ({ ...prev, pageIndex: page }))}
           onPageSizeChange={pageSize => setPagination(prev => ({ ...prev, pageSize, pageIndex: 0 }))}
         />
