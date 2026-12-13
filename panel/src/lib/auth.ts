@@ -40,41 +40,32 @@ export const authOptions: NextAuthOptions = {
           return null
         }
 
-        // Try to find user in VC server store
+        // Check password against ADMIN_PASSWORD if set
+        const adminPassword = process.env.ADMIN_PASSWORD
+        if (adminPassword && credentials.password !== adminPassword) {
+          console.log('[AUTH] Invalid password for:', email)
+          return null
+        }
+
+        // Try to find user in VC server store for additional info
+        let userInfo: any = null
         try {
           const { vcApi } = await import('@/lib/vc-api')
           const store = await vcApi.loadStore()
-          const user = store.users.find((u: any) => u.email?.toLowerCase() === email)
-
-          if (!user) {
-            console.log('[AUTH] User not found in store:', email)
-            return null
-          }
-
-          // In a real implementation, you'd verify password hash here
-          // For now, we'll check against a password in the user object or use a simple check
-          // Since VC server might not store passwords in the panel, we'll use a fallback
-          // You can set ADMIN_PASSWORD env var for a shared admin password
-          const adminPassword = process.env.ADMIN_PASSWORD
-
-          if (adminPassword && credentials.password !== adminPassword) {
-            console.log('[AUTH] Invalid password for:', email)
-            return null
-          }
-
-          console.log('[AUTH] Credentials login allowed:', email)
-          return {
-            id: user.id,
-            email: user.email,
-            name: user.displayName || user.username,
-            image: user.avatar,
-            role: 'admin',
-            permissions: ['*'],
-          } as PanelUser & { id: string; email: string; name: string; image?: string }
+          userInfo = store.users.find((u: any) => u.email?.toLowerCase() === email)
         } catch (error) {
-          console.error('[AUTH] Credentials authorize error:', error)
-          return null
+          console.warn('[AUTH] Could not load store for user info:', error)
         }
+
+        console.log('[AUTH] Credentials login allowed:', email)
+        return {
+          id: userInfo?.id || `admin-${email}`,
+          email: userInfo?.email || email,
+          name: userInfo?.displayName || userInfo?.username || email.split('@')[0],
+          image: userInfo?.avatar,
+          role: 'admin',
+          permissions: ['*'],
+        } as PanelUser & { id: string; email: string; name: string; image?: string }
       },
     }),
   ],
