@@ -79,7 +79,7 @@ export function ServerStatus() {
 
     async function fetchServerStatus() {
       try {
-        const response = await fetch('/api/dashboard/server-status')
+        const response = await fetch('/api/dashboard/server-status', { credentials: 'include' })
         if (!response.ok) {
           throw new Error('Failed to fetch server status')
         }

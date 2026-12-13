@@ -72,7 +72,7 @@ export function AppealsTable() {
       params.set('page', String(pagination.pageIndex))
       params.set('pageSize', String(pagination.pageSize))
       if (statusFilter) params.set('status', statusFilter)
-      const res = await fetch(`/api/moderation/appeals?${params.toString()}`)
+      const res = await fetch(`/api/moderation/appeals?${params.toString()}`, { credentials: 'include' })
       if (!res.ok) throw new Error('Failed to fetch appeals')
       const data: AppealResponse = await res.json()
       setAppeals(data.appeals)
@@ -113,6 +113,7 @@ export function AppealsTable() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ appealId, status }),
+        credentials: 'include',
       })
       if (!res.ok) {
         const error = await res.json()

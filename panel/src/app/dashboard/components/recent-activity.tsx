@@ -57,7 +57,7 @@ export function RecentActivity() {
 
     async function fetchActivities() {
       try {
-        const response = await fetch('/api/dashboard/recent-activity?limit=20')
+        const response = await fetch('/api/dashboard/recent-activity?limit=20', { credentials: 'include' })
         if (!response.ok) {
           throw new Error('Failed to fetch activities')
         }

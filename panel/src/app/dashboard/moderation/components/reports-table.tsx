@@ -79,7 +79,7 @@ export function ReportsTable() {
       params.set('page', String(pagination.pageIndex))
       params.set('pageSize', String(pagination.pageSize))
       if (statusFilter) params.set('status', statusFilter)
-      const res = await fetch(`/api/moderation/reports?${params.toString()}`)
+      const res = await fetch(`/api/moderation/reports?${params.toString()}`, { credentials: 'include' })
       if (!res.ok) throw new Error('Failed to fetch reports')
       const data: ReportResponse = await res.json()
       setReports(data.reports)
@@ -122,6 +122,7 @@ export function ReportsTable() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reportId, status }),
+        credentials: 'include',
       })
       if (!res.ok) {
         const error = await res.json()

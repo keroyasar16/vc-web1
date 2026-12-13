@@ -83,7 +83,7 @@ export function AnalyticsCharts({ type }: AnalyticsChartsProps) {
             break
         }
 
-        const response = await fetch(endpoint)
+        const response = await fetch(endpoint, { credentials: 'include' })
         if (!response.ok) throw new Error('Failed to fetch data')
         const result = await response.json()
 

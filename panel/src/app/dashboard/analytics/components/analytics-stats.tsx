@@ -16,6 +16,7 @@ import {
   Shield,
   Flag,
   AlertTriangle,
+  UserPlus,
 } from 'lucide-react'
 
 interface StatData {
@@ -28,119 +29,147 @@ interface StatData {
   trend?: 'up' | 'down' | 'neutral'
 }
 
-const mockStats: StatData[] = [
-  {
-    label: 'Toplam Kullanıcı',
-    value: '12,458',
-    change: 12.5,
-    changeLabel: 'son 30 günden bu yana',
-    icon: <Users className="h-6 w-6" />,
-    iconColor: 'bg-primary/10 text-primary',
-    trend: 'up',
-  },
-  {
-    label: 'Aktif Kullanıcı (24s)',
-    value: '3,241',
-    change: -2.1,
-    changeLabel: 'önceki güne göre',
-    icon: <Activity className="h-6 w-6" />,
-    iconColor: 'bg-green-500/10 text-green-500',
-    trend: 'down',
-  },
-  {
-    label: 'Yeni Kayıt (24s)',
-    value: '87',
-    change: 15.3,
-    changeLabel: 'önceki güne göre',
-    icon: <UserPlus className="h-6 w-6" />,
-    iconColor: 'bg-blue-500/10 text-blue-500',
-    trend: 'up',
-  },
-  {
-    label: 'Toplam Sunucu',
-    value: '3,421',
-    change: 8.2,
-    changeLabel: 'son 30 günden bu yana',
-    icon: <Server className="h-6 w-6" />,
-    iconColor: 'bg-purple-500/10 text-purple-500',
-    trend: 'up',
-  },
-  {
-    label: 'Aktif Sunucu (24s)',
-    value: '1,892',
-    change: 3.7,
-    changeLabel: 'önceki güne göre',
-    icon: <Server className="h-6 w-6" />,
-    iconColor: 'bg-emerald-500/10 text-emerald-500',
-    trend: 'up',
-  },
-  {
-    label: 'Mesaj (24s)',
-    value: '45,672',
-    change: 23.7,
-    changeLabel: 'önceki güne göre',
-    icon: <MessageSquare className="h-6 w-6" />,
-    iconColor: 'bg-orange-500/10 text-orange-500',
-    trend: 'up',
-  },
-  {
-    label: 'Ses Bağlantısı (şimdi)',
-    value: '1,247',
-    change: -5.2,
-    changeLabel: '1 saat öncesine göre',
-    icon: <Activity className="h-6 w-6" />,
-    iconColor: 'bg-cyan-500/10 text-cyan-500',
-    trend: 'down',
-  },
-  {
-    label: 'Depolama Kullanımı',
-    value: '2.4 GB',
-    change: 5.1,
-    changeLabel: 'son 30 günden bu yana',
-    icon: <HardDrive className="h-6 w-6" />,
-    iconColor: 'bg-gray-500/10 text-gray-500',
-    trend: 'up',
-  },
-  {
-    label: 'Aktif Banlar',
-    value: '156',
-    change: -12.3,
-    changeLabel: 'son 7 günden bu yana',
-    icon: <Shield className="h-6 w-6" />,
-    iconColor: 'bg-red-500/10 text-red-500',
-    trend: 'up',
-  },
-  {
-    label: 'Bekleyen Raporlar',
-    value: '23',
-    change: 45.2,
-    changeLabel: 'son 24 saatten bu yana',
-    icon: <Flag className="h-6 w-6" />,
-    iconColor: 'bg-yellow-500/10 text-yellow-500',
-    trend: 'down',
-  },
-  {
-    label: 'Bekleyen İtirazlar',
-    value: '7',
-    change: -30.0,
-    changeLabel: 'son 7 günden bu yana',
-    icon: <AlertTriangle className="h-6 w-6" />,
-    iconColor: 'bg-orange-500/10 text-orange-500',
-    trend: 'up',
-  },
-]
+interface DashboardStats {
+  totalUsers: number
+  totalServers: number
+  totalChannels: number
+  onlineUsers: number
+  activeVoiceConnections: number
+  messagesLast24h: number
+  newUsersLast24h: number
+  newServersLast24h: number
+  bansActive: number
+  reportsPending: number
+  appealsPending: number
+  storageUsed: number
+  uptime: number
+}
 
 export function AnalyticsStats() {
   const [stats, setStats] = React.useState<StatData[] | null>(null)
+  const [loading, setLoading] = React.useState(true)
 
   React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setStats(mockStats)
-    }, 300)
-    return () => clearTimeout(timer)
+    async function fetchStats() {
+      try {
+        const [dashboardRes, bansRes, reportsRes, appealsRes] = await Promise.all([
+          fetch('/api/dashboard/stats', { credentials: 'include' }),
+          fetch('/api/moderation/bans?limit=1', { credentials: 'include' }),
+          fetch('/api/moderation/reports?limit=1', { credentials: 'include' }),
+          fetch('/api/moderation/appeals?limit=1', { credentials: 'include' }),
+        ])
+
+        const [dashboard, bans, reports, appeals] = await Promise.all([
+          dashboardRes.json(),
+          bansRes.json(),
+          reportsRes.json(),
+          appealsRes.json(),
+        ])
+
+        const d = dashboard as DashboardStats
+        const bansTotal = bans.total || 0
+        const reportsTotal = reports.total || 0
+        const appealsTotal = appeals.total || 0
+
+        const calculatedStats: StatData[] = [
+          {
+            label: 'Toplam Kullanıcı',
+            value: formatNumber(d.totalUsers),
+            change: d.totalUsers > 0 ? ((d.newUsersLast24h / Math.max(d.totalUsers - d.newUsersLast24h, 1)) * 100) : 0,
+            changeLabel: 'son 24 saatteki yeni kullanıcılar',
+            icon: <Users className="h-6 w-6" />,
+            iconColor: 'bg-primary/10 text-primary',
+            trend: d.newUsersLast24h > 0 ? 'up' : 'neutral',
+          },
+          {
+            label: 'Çevrimiçi Kullanıcı',
+            value: formatNumber(d.onlineUsers),
+            changeLabel: 'şu an aktif',
+            icon: <Activity className="h-6 w-6" />,
+            iconColor: 'bg-green-500/10 text-green-500',
+            trend: 'up',
+          },
+          {
+            label: 'Yeni Kayıt (24s)',
+            value: formatNumber(d.newUsersLast24h),
+            changeLabel: 'son 24 saatte',
+            icon: <UserPlus className="h-6 w-6" />,
+            iconColor: 'bg-blue-500/10 text-blue-500',
+            trend: d.newUsersLast24h > 0 ? 'up' : 'neutral',
+          },
+          {
+            label: 'Toplam Sunucu',
+            value: formatNumber(d.totalServers),
+            change: d.totalServers > 0 ? ((d.newServersLast24h / Math.max(d.totalServers - d.newServersLast24h, 1)) * 100) : 0,
+            changeLabel: 'son 24 saatteki yeni sunucular',
+            icon: <Server className="h-6 w-6" />,
+            iconColor: 'bg-purple-500/10 text-purple-500',
+            trend: d.newServersLast24h > 0 ? 'up' : 'neutral',
+          },
+          {
+            label: 'Mesaj (24s)',
+            value: formatNumber(d.messagesLast24h),
+            changeLabel: 'son 24 saatteki mesajlar',
+            icon: <MessageSquare className="h-6 w-6" />,
+            iconColor: 'bg-orange-500/10 text-orange-500',
+            trend: 'up',
+          },
+          {
+            label: 'Aktif Ses Bağlantısı',
+            value: formatNumber(d.activeVoiceConnections),
+            changeLabel: 'şu an',
+            icon: <Activity className="h-6 w-6" />,
+            iconColor: 'bg-cyan-500/10 text-cyan-500',
+            trend: 'neutral',
+          },
+          {
+            label: 'Depolama Kullanımı',
+            value: formatBytes(d.storageUsed),
+            changeLabel: 'toplam veri boyutu',
+            icon: <HardDrive className="h-6 w-6" />,
+            iconColor: 'bg-gray-500/10 text-gray-500',
+            trend: 'neutral',
+          },
+          {
+            label: 'Aktif Banlar',
+            value: formatNumber(bansTotal),
+            changeLabel: 'şu an aktif banlar',
+            icon: <Shield className="h-6 w-6" />,
+            iconColor: 'bg-red-500/10 text-red-500',
+            trend: bansTotal > 0 ? 'down' : 'neutral',
+          },
+          {
+            label: 'Bekleyen Raporlar',
+            value: formatNumber(reportsTotal),
+            changeLabel: 'incelenmesi gereken',
+            icon: <Flag className="h-6 w-6" />,
+            iconColor: 'bg-yellow-500/10 text-yellow-500',
+            trend: reportsTotal > 0 ? 'down' : 'neutral',
+          },
+          {
+            label: 'Bekleyen İtirazlar',
+            value: formatNumber(appealsTotal),
+            changeLabel: 'değerlendirmesi gereken',
+            icon: <AlertTriangle className="h-6 w-6" />,
+            iconColor: 'bg-orange-500/10 text-orange-500',
+            trend: appealsTotal > 0 ? 'down' : 'neutral',
+          },
+        ]
+
+        setStats(calculatedStats)
+      } catch (err) {
+        console.error('Failed to fetch analytics stats:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchStats()
+    const interval = setInterval(fetchStats, 120000) // Refresh every 2 minutes
+    return () => clearInterval(interval)
   }, [])
 
-  if (!stats) {
+  if (loading) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {[...Array(10)].map((_, i) => (
@@ -150,6 +179,16 @@ export function AnalyticsStats() {
             </CardContent>
           </Card>
         ))}
+      </div>
+    )
+  }
+
+  if (!stats) {
+    return (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="col-span-full text-center text-muted-foreground py-8">
+          İstatistikler yüklenemedi
+        </div>
       </div>
     )
   }
@@ -189,6 +228,3 @@ export function AnalyticsStats() {
     </div>
   )
 }
-
-// Need UserPlus icon
-import { UserPlus } from 'lucide-react'

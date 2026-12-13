@@ -74,7 +74,7 @@ export function BansTable() {
       params.set('page', String(pagination.pageIndex))
       params.set('pageSize', String(pagination.pageSize))
       if (serverId) params.set('serverId', serverId)
-      const res = await fetch(`/api/moderation/bans?${params.toString()}`)
+      const res = await fetch(`/api/moderation/bans?${params.toString()}`, { credentials: 'include' })
       if (!res.ok) throw new Error('Failed to fetch bans')
       const data: BanResponse = await res.json()
       setBans(data.bans)
@@ -105,7 +105,7 @@ export function BansTable() {
   const handleUnban = async (banId: string) => {
     if (!confirm('Bu banı kaldırmak istediğinizden emin misiniz?')) return
     try {
-      const res = await fetch(`/api/moderation/bans?banId=${banId}`, { method: 'DELETE' })
+      const res = await fetch(`/api/moderation/bans?banId=${banId}`, { method: 'DELETE', credentials: 'include' })
       if (!res.ok) {
         const error = await res.json()
         throw new Error(error.error || 'Failed to unban')

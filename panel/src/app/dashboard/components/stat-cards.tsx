@@ -93,7 +93,7 @@ export function StatCards() {
     async function fetchStats() {
       try {
         setLoading(true)
-        const res = await fetch('/api/dashboard/stats')
+        const res = await fetch('/api/dashboard/stats', { credentials: 'include' })
         if (!res.ok) throw new Error('Failed to fetch stats')
         const data = await res.json()
         if (mounted) setStats(data)

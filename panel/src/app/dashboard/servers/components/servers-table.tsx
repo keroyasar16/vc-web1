@@ -83,7 +83,7 @@ export function ServersTable() {
         params.set('pageSize', pagination.pageSize.toString())
         if (globalSearch) params.set('search', globalSearch)
 
-        const response = await fetch(`/api/servers?${params.toString()}`)
+        const response = await fetch(`/api/servers?${params.toString()}`, { credentials: 'include' })
         if (!response.ok) throw new Error('Failed to fetch servers')
         const data: ServersResponse = await response.json()
 

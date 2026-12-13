@@ -17,6 +17,8 @@ import { Pagination } from '@/components/ui/pagination'
 import { SkeletonTableRow } from '@/components/ui/skeleton'
 import { Avatar } from '@/components/ui/avatar'
 import { formatRelativeTime, formatNumber, cn } from '@/lib/utils'
+import { toast } from '@/components/ui/toast'
+import { useSession } from 'next-auth/react'
 import {
   Search,
   Filter,
@@ -57,6 +59,7 @@ interface UsersResponse {
 }
 
 export function UsersTable() {
+  const { data: session } = useSession()
   const [users, setUsers] = React.useState<User[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -66,11 +69,13 @@ export function UsersTable() {
   const [filters, setFilters] = React.useState<{ role?: string; status?: string }>({})
   const [sorting, setSorting] = React.useState<{ id: string; desc: boolean }>({ id: 'createdAt', desc: true })
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 20 })
+  const [actionLoading, setActionLoading] = React.useState<string | null>(null)
+  const fetchUsersRef = React.useRef<() => Promise<void>>()
 
   React.useEffect(() => {
     let mounted = true
 
-    async function fetchUsers() {
+    const fetchUsers = async () => {
       try {
         setLoading(true)
         const params = new URLSearchParams()
@@ -80,7 +85,7 @@ export function UsersTable() {
         params.set('sortBy', sorting.id)
         params.set('sortDesc', sorting.desc.toString())
 
-        const response = await fetch(`/api/users?${params.toString()}`)
+        const response = await fetch(`/api/users?${params.toString()}`, { credentials: 'include' })
         if (!response.ok) throw new Error('Failed to fetch users')
         const data: UsersResponse = await response.json()
 
@@ -97,6 +102,7 @@ export function UsersTable() {
       }
     }
 
+    fetchUsersRef.current = fetchUsers
     fetchUsers()
     return () => { mounted = false }
   }, [pagination.pageIndex, pagination.pageSize, globalSearch, sorting])
@@ -116,6 +122,70 @@ export function UsersTable() {
       return 0
     })
   }, [users, sorting])
+
+  // Action handlers
+  const handleBan = (userId: string) => {
+    if (!session?.user) return
+    const reason = prompt('Ban sebebini girin:')
+    if (!reason) return
+
+    setActionLoading(userId)
+    fetch('/api/moderation/bans', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ userId, reason, serverId: undefined }),
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data.ban) {
+          toast({ title: 'Başarılı', description: 'Kullanıcı banlandı', variant: 'success' })
+          fetchUsersRef.current?.()
+        } else {
+          toast({ title: 'Hata', description: data.error || 'Banlanamadı', variant: 'destructive' })
+        }
+      })
+      .catch(err => {
+        console.error('Ban error:', err)
+        toast({ title: 'Hata', description: 'Banlama başarısız', variant: 'destructive' })
+      })
+      .finally(() => setActionLoading(null))
+  }
+
+  const handleUnban = (userId: string) => {
+    if (!session?.user) return
+    if (!confirm('Bu kullanıcının banını kaldırmak istediğinizden emin misiniz?')) return
+
+    // First need to find the ban ID for this user
+    setActionLoading(userId)
+    fetch('/api/moderation/bans', { credentials: 'include' })
+      .then(res => res.json())
+      .then(data => {
+        const userBan = data.bans?.find((b: any) => b.userId === userId && b.active)
+        if (!userBan) {
+          toast({ title: 'Hata', description: 'Aktif ban bulunamadı', variant: 'destructive' })
+          return
+        }
+        return fetch(`/api/moderation/bans?banId=${userBan.id}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        })
+      })
+      .then(res => res?.json())
+      .then(data => {
+        if (data?.success) {
+          toast({ title: 'Başarılı', description: 'Ban kaldırıldı', variant: 'success' })
+          fetchUsersRef.current?.()
+        } else if (data) {
+          toast({ title: 'Hata', description: data.error || 'Ban kaldırılamadı', variant: 'destructive' })
+        }
+      })
+      .catch(err => {
+        console.error('Unban error:', err)
+        toast({ title: 'Hata', description: 'Ban kaldırma başarısız', variant: 'destructive' })
+      })
+      .finally(() => setActionLoading(null))
+  }
 
   if (loading) {
     return (
@@ -292,12 +362,12 @@ export function UsersTable() {
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     {!user.isBanned ? (
-                      <DropdownMenuItem onClick={() => handleBan(user.id)} destructive>
-                        <Ban className="h-4 w-4" /> Banla
+                      <DropdownMenuItem onClick={() => handleBan(user.id)} destructive disabled={actionLoading === user.id}>
+                        <Ban className="h-4 w-4" /> {actionLoading === user.id ? 'İşleniyor...' : 'Banla'}
                       </DropdownMenuItem>
                     ) : (
-                      <DropdownMenuItem onClick={() => handleUnban(user.id)}>
-                        <UserCheck className="h-4 w-4" /> Banı Kaldır
+                      <DropdownMenuItem onClick={() => handleUnban(user.id)} disabled={actionLoading === user.id}>
+                        <UserCheck className="h-4 w-4" /> {actionLoading === user.id ? 'İşleniyor...' : 'Banı Kaldır'}
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem onClick={() => handleEmail(user.email)}>
@@ -331,22 +401,13 @@ export function UsersTable() {
   )
 }
 
-function handleBan(userId: string) {
-  console.log('Ban user:', userId)
-  // TODO: Implement ban API call
-}
-
-function handleUnban(userId: string) {
-  console.log('Unban user:', userId)
-}
-
 function handleEmail(email: string) {
   window.location.href = `mailto:${email}`
 }
 
 function copyUserId(userId: string) {
   navigator.clipboard.writeText(userId)
-  // TODO: Show toast
+  toast({ title: 'Kopyalandı', description: 'Kullanıcı ID panoya kopyalandı', variant: 'success' })
 }
 
 function handleDelete(userId: string) {

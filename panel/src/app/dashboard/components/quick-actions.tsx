@@ -47,11 +47,11 @@ export function QuickActions() {
     async function fetchCounts() {
       try {
         const [reportsRes, bansRes, appealsRes, usersRes, serversRes] = await Promise.all([
-          fetch('/api/moderation/reports?limit=1'),
-          fetch('/api/moderation/bans?limit=1'),
-          fetch('/api/moderation/appeals?limit=1'),
-          fetch('/api/users?limit=1'),
-          fetch('/api/servers?limit=1'),
+          fetch('/api/moderation/reports?limit=1', { credentials: 'include' }),
+          fetch('/api/moderation/bans?limit=1', { credentials: 'include' }),
+          fetch('/api/moderation/appeals?limit=1', { credentials: 'include' }),
+          fetch('/api/users?limit=1', { credentials: 'include' }),
+          fetch('/api/servers?limit=1', { credentials: 'include' }),
         ])
 
         const [reports, bans, appeals, users, servers] = await Promise.all([

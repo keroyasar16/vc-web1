@@ -76,7 +76,7 @@ export function AnnouncementsTable() {
   const fetchAnnouncements = React.useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/moderation/announcements')
+      const res = await fetch('/api/moderation/announcements', { credentials: 'include' })
       if (!res.ok) throw new Error('Failed to fetch announcements')
       const data: AnnouncementResponse = await res.json()
       setAnnouncements(data.announcements)
@@ -130,6 +130,7 @@ export function AnnouncementsTable() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, content, target, targetId, priority }),
+        credentials: 'include',
       })
       if (!res.ok) {
         const error = await res.json()

@@ -137,7 +137,7 @@ export function AuditLogsTable() {
       params.set('page', String(pagination.pageIndex))
       params.set('pageSize', String(pagination.pageSize))
       if (serverId) params.set('serverId', serverId)
-      const res = await fetch(`/api/moderation/audit?${params.toString()}`)
+      const res = await fetch(`/api/moderation/audit?${params.toString()}`, { credentials: 'include' })
       if (!res.ok) throw new Error('Failed to fetch audit logs')
       const data: AuditLogResponse = await res.json()
       setLogs(data.logs)

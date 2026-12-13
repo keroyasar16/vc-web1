@@ -64,7 +64,7 @@ export function IpBlocksTable() {
   const fetchBlocks = React.useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/moderation/ip-blocks')
+      const res = await fetch('/api/moderation/ip-blocks', { credentials: 'include' })
       if (!res.ok) throw new Error('Failed to fetch IP blocks')
       const data: IpBlockResponse = await res.json()
       setBlocks(data.blocks)
@@ -99,7 +99,7 @@ export function IpBlocksTable() {
   const handleUnblock = async (ip: string) => {
     if (!confirm(`IP adresi "${ip}" engellemesini kaldırmak istediğinizden emin misiniz?`)) return
     try {
-      const res = await fetch(`/api/moderation/ip-blocks?ip=${encodeURIComponent(ip)}`, { method: 'DELETE' })
+      const res = await fetch(`/api/moderation/ip-blocks?ip=${encodeURIComponent(ip)}`, { method: 'DELETE', credentials: 'include' })
       if (!res.ok) {
         const error = await res.json()
         throw new Error(error.error || 'Failed to unblock IP')
@@ -134,6 +134,7 @@ export function IpBlocksTable() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ip, reason, expiresAt }),
+        credentials: 'include',
       })
       if (!res.ok) {
         const error = await res.json()

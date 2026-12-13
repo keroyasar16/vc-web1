@@ -40,7 +40,7 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
 
     async function fetchNotifications() {
       try {
-        const response = await fetch('/api/dashboard/recent-activity?limit=10')
+        const response = await fetch('/api/dashboard/recent-activity?limit=10', { credentials: 'include' })
         if (!response.ok) throw new Error('Failed to fetch')
         const result = await response.json()
         if (mounted) {
