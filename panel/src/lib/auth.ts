@@ -3,8 +3,8 @@ import GoogleProvider from 'next-auth/providers/google'
 import { JWT } from 'next-auth/jwt'
 import { PanelUser } from '@/types'
 
-// Admin emails from environment variable
 const ADMIN_EMAILS = process.env.ADMIN_EMAILS?.split(',').map(e => e.trim().toLowerCase()) || []
+console.log('[AUTH] ADMIN_EMAILS loaded:', ADMIN_EMAILS)
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -22,21 +22,25 @@ export const authOptions: NextAuthOptions = {
   ],
   callbacks: {
     async signIn({ user, account, profile }) {
-      // Only allow emails in the admin list
       const email = user.email?.toLowerCase()
-      if (!email || !ADMIN_EMAILS.includes(email)) {
+      const emailInList = email ? ADMIN_EMAILS.includes(email) : false
+      console.log('[AUTH] signIn callback - email:', email, 'in list:', emailInList)
+      if (!email || !emailInList) {
+        console.log('[AUTH] signIn REJECTED:', email)
         return false
       }
+      console.log('[AUTH] signIn ALLOWED:', email)
       return true
     },
-    async jwt({ token, user, account }) {
+    async jwt({ token, user, account, trigger, session }) {
+      console.log('[AUTH] jwt callback - token:', token?.email, 'user:', user?.email, 'trigger:', trigger)
       if (user) {
         token.id = user.id
         token.email = user.email ?? ''
         token.name = user.name ?? ''
         token.image = user.image ?? ''
-        token.role = 'admin' // All authenticated users are admins
-        token.permissions = ['*'] // Full permissions
+        token.role = 'admin'
+        token.permissions = ['*']
       }
       if (account) {
         token.accessToken = account.access_token
@@ -46,6 +50,7 @@ export const authOptions: NextAuthOptions = {
       return token
     },
     async session({ session, token }) {
+      console.log('[AUTH] session callback - token:', token?.email, 'session.user:', session?.user?.email)
       if (session.user) {
         session.user.id = token.id as string
         session.user.email = token.email as string
@@ -56,6 +61,13 @@ export const authOptions: NextAuthOptions = {
       }
       return session
     },
+    async redirect({ url, baseUrl }) {
+      console.log('[AUTH] redirect callback - url:', url, 'baseUrl:', baseUrl)
+      if (url.startsWith('/') || url.startsWith(baseUrl)) {
+        return url
+      }
+      return `${baseUrl}/dashboard`
+    },
   },
   pages: {
     signIn: '/login',
@@ -63,34 +75,36 @@ export const authOptions: NextAuthOptions = {
   },
   session: {
     strategy: 'jwt',
-    maxAge: 30 * 24 * 60 * 60, // 30 days
-    updateAge: 24 * 60 * 60, // 24 hours
+    maxAge: 30 * 24 * 60 * 60,
+    updateAge: 24 * 60 * 60,
   },
+  // Explicit cookie config for localhost
+  useSecureCookies: false,
   cookies: {
     sessionToken: {
-      name: '__session',
+      name: 'next-auth.session-token',
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: process.env.NODE_ENV === 'production',
+        secure: false,
       },
     },
     callbackUrl: {
-      name: '__callback',
+      name: 'next-auth.callback-url',
       options: {
         sameSite: 'lax',
         path: '/',
-        secure: process.env.NODE_ENV === 'production',
+        secure: false,
       },
     },
     csrfToken: {
-      name: '__csrf',
+      name: 'next-auth.csrf-token',
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: process.env.NODE_ENV === 'production',
+        secure: false,
       },
     },
   },
@@ -121,7 +135,6 @@ export function isSuperAdmin(session: Awaited<ReturnType<typeof getAuthSession>>
   return (session.user as PanelUser).role === 'superadmin'
 }
 
-// Extend NextAuth types
 declare module 'next-auth' {
   interface Session {
     user: PanelUser & {
@@ -131,7 +144,6 @@ declare module 'next-auth' {
       image?: string
     }
   }
-
   interface User extends PanelUser {}
 }
 

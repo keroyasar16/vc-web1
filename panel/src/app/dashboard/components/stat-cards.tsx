@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { TrendingUp, TrendingDown, Users, Server, MessageSquare, Shield, Activity, HardDrive } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatNumber, formatBytes } from '@/lib/utils'
+import { SkeletonCard } from '@/components/ui/skeleton'
 
 interface StatCardProps {
   title: string
@@ -66,41 +67,47 @@ function StatCard({ title, value, change, changeLabel, icon, iconColor, trend = 
   )
 }
 
-// Need SkeletonCard
-import { SkeletonCard } from '@/components/ui/skeleton'
+interface DashboardStats {
+  totalUsers: number
+  totalServers: number
+  totalChannels: number
+  onlineUsers: number
+  activeVoiceConnections: number
+  messagesLast24h: number
+  newUsersLast24h: number
+  newServersLast24h: number
+  bansActive: number
+  reportsPending: number
+  appealsPending: number
+  storageUsed: number
+  uptime: number
+}
 
 export function StatCards() {
-  // In a real app, this would fetch from API
-  // For now, using mock data with loading states
-  const [stats, setStats] = React.useState<{
-    totalUsers: { value: number; change: number }
-    totalServers: { value: number; change: number }
-    onlineUsers: { value: number; change: number }
-    messages24h: { value: number; change: number }
-    activeBans: { value: number; change: number }
-    pendingReports: { value: number; change: number }
-    storageUsed: { value: number; change: number }
-    uptime: { value: number }
-  } | null>(null)
+  const [stats, setStats] = React.useState<DashboardStats | null>(null)
+  const [loading, setLoading] = React.useState(true)
+  const [error, setError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
-    // Simulate API call
-    const timer = setTimeout(() => {
-      setStats({
-        totalUsers: { value: 12458, change: 12.5 },
-        totalServers: { value: 3421, change: 8.2 },
-        onlineUsers: { value: 892, change: -3.1 },
-        messages24h: { value: 45672, change: 23.7 },
-        activeBans: { value: 156, change: -12.3 },
-        pendingReports: { value: 23, change: 45.2 },
-        storageUsed: { value: 2.4 * 1024 * 1024 * 1024, change: 5.1 },
-        uptime: { value: 99.97 },
-      })
-    }, 500)
-    return () => clearTimeout(timer)
+    let mounted = true
+    async function fetchStats() {
+      try {
+        setLoading(true)
+        const res = await fetch('/api/dashboard/stats')
+        if (!res.ok) throw new Error('Failed to fetch stats')
+        const data = await res.json()
+        if (mounted) setStats(data)
+      } catch (err) {
+        if (mounted) setError(err instanceof Error ? err.message : 'Error')
+      } finally {
+        if (mounted) setLoading(false)
+      }
+    }
+    fetchStats()
+    return () => { mounted = false }
   }, [])
 
-  if (!stats) {
+  if (loading) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[...Array(8)].map((_, i) => (
@@ -114,74 +121,80 @@ export function StatCards() {
     )
   }
 
+  if (error || !stats) {
+    return (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="col-span-full text-center text-muted-foreground py-8">
+          İstatistikler yüklenemedi
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <StatCard
         title="Toplam Kullanıcı"
-        value={formatNumber(stats.totalUsers.value)}
-        change={stats.totalUsers.change}
-        changeLabel="son 30 günden bu yana"
+        value={formatNumber(stats.totalUsers)}
+        change={stats.newUsersLast24h ? ((stats.newUsersLast24h / Math.max(stats.totalUsers - stats.newUsersLast24h, 1)) * 100) : 0}
+        changeLabel="son 24 saatteki yeni kullanıcılar"
         icon={<Users className="h-6 w-6" />}
         iconColor="bg-primary/10 text-primary"
-        trend={stats.totalUsers.change >= 0 ? 'up' : 'down'}
+        trend={stats.newUsersLast24h > 0 ? 'up' : 'neutral'}
       />
       <StatCard
         title="Toplam Sunucu"
-        value={formatNumber(stats.totalServers.value)}
-        change={stats.totalServers.change}
-        changeLabel="son 30 günden bu yana"
+        value={formatNumber(stats.totalServers)}
+        change={stats.newServersLast24h ? ((stats.newServersLast24h / Math.max(stats.totalServers - stats.newServersLast24h, 1)) * 100) : 0}
+        changeLabel="son 24 saatteki yeni sunucular"
         icon={<Server className="h-6 w-6" />}
         iconColor="bg-blue-500/10 text-blue-500"
-        trend={stats.totalServers.change >= 0 ? 'up' : 'down'}
+        trend={stats.newServersLast24h > 0 ? 'up' : 'neutral'}
       />
       <StatCard
         title="Çevrimiçi Kullanıcı"
-        value={formatNumber(stats.onlineUsers.value)}
-        change={stats.onlineUsers.change}
-        changeLabel="son 1 saatten bu yana"
+        value={formatNumber(stats.onlineUsers)}
+        changeLabel="şu an aktif"
         icon={<Activity className="h-6 w-6" />}
         iconColor="bg-green-500/10 text-green-500"
-        trend={stats.onlineUsers.change >= 0 ? 'up' : 'down'}
+        trend="up"
       />
       <StatCard
         title="Mesaj (24s)"
-        value={formatNumber(stats.messages24h.value)}
-        change={stats.messages24h.change}
-        changeLabel="önceki güne göre"
+        value={formatNumber(stats.messagesLast24h)}
+        changeLabel="son 24 saatteki mesajlar"
         icon={<MessageSquare className="h-6 w-6" />}
         iconColor="bg-purple-500/10 text-purple-500"
-        trend={stats.messages24h.change >= 0 ? 'up' : 'down'}
+        trend="up"
       />
       <StatCard
         title="Aktif Banlar"
-        value={formatNumber(stats.activeBans.value)}
-        change={stats.activeBans.change}
-        changeLabel="son 7 günden bu yana"
+        value={formatNumber(stats.bansActive)}
+        changeLabel="şu an aktif banlar"
         icon={<Shield className="h-6 w-6" />}
         iconColor="bg-red-500/10 text-red-500"
-        trend={stats.activeBans.change >= 0 ? 'down' : 'up'}
+        trend={stats.bansActive > 0 ? 'down' : 'neutral'}
       />
       <StatCard
         title="Bekleyen Raporlar"
-        value={formatNumber(stats.pendingReports.value)}
-        change={stats.pendingReports.change}
-        changeLabel="son 24 saatten bu yana"
+        value={formatNumber(stats.reportsPending)}
+        changeLabel="incelenmesi gereken"
         icon={<Shield className="h-6 w-6" />}
         iconColor="bg-yellow-500/10 text-yellow-500"
-        trend={stats.pendingReports.change >= 0 ? 'down' : 'up'}
+        trend={stats.reportsPending > 0 ? 'down' : 'neutral'}
       />
       <StatCard
         title="Depolama Kullanımı"
-        value={formatBytes(stats.storageUsed.value)}
-        change={stats.storageUsed.change}
-        changeLabel="son 30 günden bu yana"
+        value={formatBytes(stats.storageUsed)}
+        changeLabel="toplam veri boyutu"
         icon={<HardDrive className="h-6 w-6" />}
         iconColor="bg-orange-500/10 text-orange-500"
-        trend={stats.storageUsed.change >= 0 ? 'down' : 'up'}
+        trend="neutral"
       />
       <StatCard
         title="Uptime"
-        value={`${stats.uptime.value}%`}
+        value={`${Math.min(stats.uptime / 86400, 99.99).toFixed(2)}%`}
+        changeLabel={`${Math.floor(stats.uptime / 3600)} saat ${Math.floor((stats.uptime % 3600) / 60)} dk`}
         icon={<Activity className="h-6 w-6" />}
         iconColor="bg-emerald-500/10 text-emerald-500"
         trend="neutral"

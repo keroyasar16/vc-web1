@@ -28,9 +28,9 @@ export default withAuth(
       }
     }
 
-    // Protect API routes
-    if (path.startsWith('/api/')) {
-      if (!token && !path.startsWith('/api/auth/')) {
+    // Protect API routes (except auth)
+    if (path.startsWith('/api/') && !path.startsWith('/api/auth/')) {
+      if (!token) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
       }
     }
@@ -48,6 +48,9 @@ export default withAuth(
         // Root redirect handled in middleware function
         if (path === '/') return true
 
+        // Allow auth API routes without token
+        if (path.startsWith('/api/auth/')) return true
+
         // Require token for dashboard and API routes
         if (path.startsWith('/dashboard') || (path.startsWith('/api/') && !path.startsWith('/api/auth/'))) {
           return !!token
@@ -63,7 +66,7 @@ export const config = {
   matcher: [
     '/',
     '/dashboard/:path*',
-    '/api/:path*',
+    '/api/((?!auth).)*',  // Exclude /api/auth/*
     '/login',
   ],
 }

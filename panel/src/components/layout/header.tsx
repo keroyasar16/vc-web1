@@ -4,15 +4,69 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useSession, signOut } from 'next-auth/react'
 import { cn } from '@/lib/utils'
-import { Avatar, AvatarGroup } from '@/components/ui/avatar'
+import { Avatar } from '@/components/ui/avatar'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel } from '@/components/ui/dropdown'
-import { Bell, Moon, Sun, User, Settings, LogOut, MoreHorizontal } from 'lucide-react'
+import { Bell, Moon, Sun, User, Settings, LogOut, MoreHorizontal, Flag, Gavel, UserPlus, Megaphone } from 'lucide-react'
 import { useTheme } from 'next-themes'
+import { formatRelativeTime } from '@/lib/utils'
+
+interface Notification {
+  id: string
+  type: 'report_created' | 'appeal_submitted' | 'user_registered' | 'user_banned' | 'server_created' | 'announcement_created'
+  title: string
+  description: string
+  timestamp: string
+  userId?: string
+  userName?: string
+}
+
+const notificationIcons = {
+  report_created: { icon: Flag, color: 'text-yellow-600', bg: 'bg-yellow-500/10' },
+  appeal_submitted: { icon: Gavel, color: 'text-orange-500', bg: 'bg-orange-500/10' },
+  user_registered: { icon: UserPlus, color: 'text-green-600', bg: 'bg-green-500/10' },
+  user_banned: { icon: Megaphone, color: 'text-red-600', bg: 'bg-red-500/10' },
+  server_created: { icon: Megaphone, color: 'text-blue-600', bg: 'bg-blue-500/10' },
+  announcement_created: { icon: Megaphone, color: 'text-purple-600', bg: 'bg-purple-500/10' },
+}
 
 export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
   const { data: session } = useSession()
   const { theme, setTheme } = useTheme()
-  const [notificationsOpen, setNotificationsOpen] = React.useState(false)
+  const [notifications, setNotifications] = React.useState<Notification[]>([])
+  const [notificationsLoading, setNotificationsLoading] = React.useState(true)
+
+  React.useEffect(() => {
+    let mounted = true
+
+    async function fetchNotifications() {
+      try {
+        const response = await fetch('/api/dashboard/recent-activity?limit=10')
+        if (!response.ok) throw new Error('Failed to fetch')
+        const result = await response.json()
+        if (mounted) {
+          setNotifications(result.activities || [])
+          setNotificationsLoading(false)
+        }
+      } catch (err) {
+        console.error('Failed to fetch notifications:', err)
+        if (mounted) {
+          setNotificationsLoading(false)
+        }
+      }
+    }
+
+    fetchNotifications()
+    const interval = setInterval(fetchNotifications, 60000) // Refresh every minute
+
+    return () => {
+      mounted = false
+      clearInterval(interval)
+    }
+  }, [])
+
+  const unreadCount = notifications.filter(n =>
+    ['report_created', 'appeal_submitted'].includes(n.type)
+  ).length
 
   return (
     <header className="sticky top-0 z-30 h-16 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 flex items-center gap-4 px-4 lg:px-6">
@@ -54,58 +108,61 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
             <DropdownMenuTrigger>
               <button className="btn-ghost btn-icon relative" aria-label="Bildirimler">
                 <Bell className="h-5 w-5" />
-                <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-destructive text-[10px] font-bold flex items-center justify-center">
-                  3
-                </span>
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-destructive text-[10px] font-bold flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuLabel>Bildirimler</DropdownMenuLabel>
-            <DropdownMenuItem inset>
-              <div className="flex items-start gap-3 p-2">
-                <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                  <svg className="h-4 w-4 text-primary" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-                  </svg>
+            <DropdownMenuLabel className="flex items-center justify-between">
+              Bildirimler
+              {unreadCount > 0 && (
+                <span className="text-xs px-2 py-0.5 rounded-full bg-destructive/10 text-destructive">
+                  {unreadCount} okunmamış
+                </span>
+              )}
+            </DropdownMenuLabel>
+            {notificationsLoading ? (
+              <DropdownMenuItem inset>
+                <div className="flex items-center gap-3 p-2 animate-pulse">
+                  <div className="h-8 w-8 rounded-full bg-muted" />
+                  <div className="flex-1 space-y-1">
+                    <div className="h-4 w-3/4 bg-muted rounded" />
+                    <div className="h-3 w-1/2 bg-muted rounded" />
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium">Yeni rapor</p>
-                  <p className="text-xs text-muted-foreground truncate">Sunucu #123'de yeni bir rapor oluşturuldu</p>
-                </div>
-                <span className="text-xs text-muted-foreground">5 dk önce</span>
-              </div>
-            </DropdownMenuItem>
-            <DropdownMenuItem inset>
-              <div className="flex items-start gap-3 p-2">
-                <div className="h-8 w-8 rounded-full bg-warning/10 flex items-center justify-center">
-                  <svg className="h-4 w-4 text-yellow-600" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-                  </svg>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium">İtiraz bekliyor</p>
-                  <p className="text-xs text-muted-foreground truncate">Kullanıcı ban itirazı gönderdi</p>
-                </div>
-                <span className="text-xs text-muted-foreground">12 dk önce</span>
-              </div>
-            </DropdownMenuItem>
-            <DropdownMenuItem inset>
-              <div className="flex items-start gap-3 p-2">
-                <div className="h-8 w-8 rounded-full bg-info/10 flex items-center justify-center">
-                  <svg className="h-4 w-4 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-                  </svg>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium">Yeni kullanıcı</p>
-                  <p className="text-xs text-muted-foreground truncate">Yeni bir kullanıcı kayıt oldu</p>
-                </div>
-                <span className="text-xs text-muted-foreground">1 saat önce</span>
-              </div>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-center text-primary" inset>
-              Tüm bildirimleri gör
-            </DropdownMenuItem>
+              </DropdownMenuItem>
+            ) : notifications.length === 0 ? (
+              <DropdownMenuItem inset className="text-center text-muted-foreground py-4">
+                Bildirim yok
+              </DropdownMenuItem>
+            ) : (
+              <>
+                {notifications.slice(0, 5).map(notification => {
+                  const iconInfo = notificationIcons[notification.type as keyof typeof notificationIcons] || notificationIcons.user_registered
+                  const Icon = iconInfo.icon
+                  return (
+                    <DropdownMenuItem key={notification.id} inset>
+                      <div className="flex items-start gap-3 p-2">
+                        <div className={cn('h-8 w-8 rounded-full flex items-center justify-center', iconInfo.bg)}>
+                          <Icon className={cn('h-4 w-4', iconInfo.color)} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium">{notification.title}</p>
+                          <p className="text-xs text-muted-foreground truncate">{notification.description}</p>
+                        </div>
+                        <span className="text-xs text-muted-foreground">{formatRelativeTime(notification.timestamp)}</span>
+                      </div>
+                    </DropdownMenuItem>
+                  )
+                })}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-center text-primary" inset onClick={() => window.location.href = '/dashboard/moderation/reports'}>
+                  Tüm bildirimleri gör
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenu>
 
           {/* User Menu */}
@@ -120,11 +177,11 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuLabel>Hesap</DropdownMenuLabel>
-            <DropdownMenuItem>
+            <DropdownMenuItem onClick={() => window.location.href = '/dashboard/settings'}>
               <User className="h-4 w-4" />
               Profil
             </DropdownMenuItem>
-            <DropdownMenuItem>
+            <DropdownMenuItem onClick={() => window.location.href = '/dashboard/settings'}>
               <Settings className="h-4 w-4" />
               Ayarlar
             </DropdownMenuItem>
