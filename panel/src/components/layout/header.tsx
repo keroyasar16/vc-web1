@@ -105,15 +105,13 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
 
           {/* Notifications - aligned right */}
           <DropdownMenu align="end" sideOffset={5}>
-            <DropdownMenuTrigger>
-              <button className="btn-ghost btn-icon relative" aria-label="Bildirimler">
-                <Bell className="h-5 w-5" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-destructive text-[10px] font-bold flex items-center justify-center">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
+            <DropdownMenuTrigger className="btn-ghost btn-icon relative" aria-label="Bildirimler" hideChevron>
+              <Bell className="h-5 w-5" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-destructive text-[10px] font-bold flex items-center justify-center">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
             </DropdownMenuTrigger>
             <DropdownMenuLabel className="flex items-center justify-between">
               Bildirimler

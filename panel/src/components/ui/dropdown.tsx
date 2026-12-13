@@ -81,8 +81,12 @@ const DropdownMenu = ({ children, align = 'end', sideOffset = 4 }: DropdownMenuP
   )
 }
 
-const DropdownMenuTrigger = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(
-  ({ children, className, ...props }, ref) => (
+interface DropdownMenuTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  hideChevron?: boolean
+}
+
+const DropdownMenuTrigger = React.forwardRef<HTMLButtonElement, DropdownMenuTriggerProps>(
+  ({ children, className, hideChevron, ...props }, ref) => (
     <button
       ref={ref}
       className={cn(
@@ -92,7 +96,7 @@ const DropdownMenuTrigger = React.forwardRef<HTMLButtonElement, React.ButtonHTML
       {...props}
     >
       {children}
-      <MoreHorizontal className="h-4 w-4" />
+      {!hideChevron && <MoreHorizontal className="h-4 w-4" />}
     </button>
   )
 )
